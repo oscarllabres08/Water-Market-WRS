@@ -1,19 +1,44 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { Platform, Pressable, type PressableProps, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, type PressableProps, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { theme } from '../theme';
 import { Text } from './Text';
 
-type Variant = 'primary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Size = 'sm' | 'md' | 'lg';
 
 type Props = PressableProps & {
   variant?: Variant;
+  size?: Size;
   title?: string;
   leadingIcon?: ReactNode;
+  trailingIcon?: ReactNode;
+  /** Shows a spinner and blocks presses. */
+  loading?: boolean;
 };
 
-export function Button({ variant = 'primary', title, leadingIcon, children, style, disabled, ...rest }: PropsWithChildren<Props>) {
+const SIZE: Record<Size, { minHeight: number; paddingHorizontal: number; fontSize: number; radius: number }> = {
+  sm: { minHeight: 38, paddingHorizontal: 14, fontSize: 14, radius: 12 },
+  md: { minHeight: 50, paddingHorizontal: 18, fontSize: 16, radius: 14 },
+  lg: { minHeight: 56, paddingHorizontal: 20, fontSize: 17, radius: 16 },
+};
+
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  title,
+  leadingIcon,
+  trailingIcon,
+  loading = false,
+  children,
+  style,
+  disabled,
+  ...rest
+}: PropsWithChildren<Props>) {
   const scale = useSharedValue(1);
+  const blocked = !!disabled || loading;
+  const dims = SIZE[size];
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -21,46 +46,47 @@ export function Button({ variant = 'primary', title, leadingIcon, children, styl
 
   const colors = (() => {
     if (variant === 'danger') {
-      return { bg: 'rgba(229,72,77,0.12)', border: 'transparent', text: theme.colors.danger };
+      return { bg: theme.colors.dangerSoft, border: 'transparent', text: theme.colors.danger };
+    }
+    if (variant === 'secondary') {
+      return { bg: theme.colors.primarySoft, border: 'transparent', text: theme.colors.primary };
     }
     if (variant === 'ghost') {
-      return {
-        bg: theme.colors.card,
-        border: theme.colors.primaryDark,
-        text: theme.colors.primaryDark,
-      };
+      return { bg: theme.colors.card, border: theme.colors.border, text: theme.colors.primaryDark };
     }
-    return {
-      bg: disabled ? '#9CC4F5' : theme.colors.primary,
-      border: 'transparent',
-      text: theme.colors.onPrimary,
-    };
+    return { bg: theme.colors.primary, border: 'transparent', text: theme.colors.onPrimary };
   })();
 
   const basePressableStyle = {
-    borderRadius: 14,
+    minHeight: dims.minHeight,
+    borderRadius: dims.radius,
     overflow: 'hidden' as const,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingVertical: 10,
+    paddingHorizontal: dims.paddingHorizontal,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.bg,
     borderWidth: variant === 'ghost' ? 1.5 : 0,
-    borderColor: variant === 'ghost' ? colors.border : 'transparent',
-    elevation: 0,
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 0 },
+    borderColor: colors.border,
+    opacity: disabled && !loading ? 0.5 : 1,
   };
 
   const wrapperStyle = typeof style === 'function' ? undefined : style;
   const pressableStyle = typeof style === 'function' ? style : undefined;
 
   return (
-    <Animated.View style={[animatedStyle, wrapperStyle]}>
+    <Animated.View
+      style={[
+        animatedStyle,
+        variant === 'primary' && !blocked ? { borderRadius: dims.radius, ...shadowFor(theme.colors.primary) } : null,
+        wrapperStyle,
+      ]}
+    >
       <Pressable
         {...rest}
-        disabled={disabled}
+        disabled={blocked}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: blocked, busy: loading }}
         android_ripple={
           variant === 'primary'
             ? { color: 'rgba(255,255,255,0.22)', borderless: false }
@@ -69,7 +95,7 @@ export function Button({ variant = 'primary', title, leadingIcon, children, styl
               : { color: 'rgba(11,58,150,0.1)', borderless: false }
         }
         onPressIn={(e) => {
-          scale.value = withSpring(0.96, { damping: 14, stiffness: 340 });
+          scale.value = withSpring(0.97, { damping: 14, stiffness: 340 });
           rest.onPressIn?.(e);
         }}
         onPressOut={(e) => {
@@ -82,16 +108,25 @@ export function Button({ variant = 'primary', title, leadingIcon, children, styl
             : [basePressableStyle, typeof style === 'function' ? undefined : style]
         }
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {leadingIcon}
+        {variant === 'primary' ? (
+          <LinearGradient
+            colors={theme.gradient.primary}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
+            pointerEvents="none"
+          />
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          {loading ? <ActivityIndicator size="small" color={colors.text} /> : leadingIcon}
           {typeof title === 'string' ? (
             <Text
-              weight="extrabold"
+              weight="bold"
               numberOfLines={1}
               style={{
                 color: colors.text,
-                fontSize: 16,
-                lineHeight: Platform.OS === 'android' ? 20 : 18,
+                fontSize: dims.fontSize,
+                lineHeight: Platform.OS === 'android' ? dims.fontSize + 4 : dims.fontSize + 2,
                 textAlign: 'center',
                 ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
               }}
@@ -100,8 +135,16 @@ export function Button({ variant = 'primary', title, leadingIcon, children, styl
             </Text>
           ) : null}
           {children}
+          {loading ? null : trailingIcon}
         </View>
       </Pressable>
     </Animated.View>
   );
+}
+
+function shadowFor(color: string) {
+  return Platform.select({
+    android: {},
+    default: { shadowColor: color, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+  });
 }

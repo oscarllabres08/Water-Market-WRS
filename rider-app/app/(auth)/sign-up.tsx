@@ -9,7 +9,7 @@ import {
 } from '../../lib/authInputSecurity';
 import { registerPendingSeller } from '../../lib/registerPendingSeller';
 import { supabase } from '../../lib/supabase';
-import { AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
+import { AuthFooterLink, AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
 import { Text } from '../../ui/components/Text';
 import { TextField } from '../../ui/components/TextField';
 import { Button } from '../../ui/components/Button';
@@ -124,18 +124,13 @@ export default function SignUpScreen() {
       highlights={['Name & contact', 'Store approval', 'Then sign in']}
       title="Create rider account"
       subtitle="Submit your details. You can sign in after approval."
-      footer={
-        <Pressable onPress={() => router.push('/(auth)/sign-in')} style={{ alignItems: 'center', paddingVertical: 10 }}>
-          <Text weight="bold" style={{ color: theme.colors.primary }}>
-            Back to login
-          </Text>
-        </Pressable>
-      }
+      footer={<AuthFooterLink prompt="Already approved?" action="Log in" onPress={() => router.push('/(auth)/sign-in')} />}
     >
-      <View style={{ gap: theme.spacing.sm }}>
-          <TextField label="Full name" value={name} onChangeText={setName} placeholder="Your name" />
+      <View style={{ gap: 14 }}>
+          <TextField label="Full name" icon="person-outline" value={name} onChangeText={setName} placeholder="Your name" />
           <TextField
             label="Contact number"
+            icon="call-outline"
             value={contactNumber}
             onChangeText={setContactNumber}
             placeholder="09xx xxx xxxx"

@@ -4,11 +4,15 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   View,
   type ImageSourcePropType,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 import { Screen } from './Screen';
 import { Text } from './Text';
@@ -25,7 +29,7 @@ type AuthScreenLayoutProps = PropsWithChildren<{
   footer?: ReactNode;
 }>;
 
-/** Branded login/register: navy hero plus a form card that still scrolls above the keyboard. */
+/** Branded login/register: gradient hero plus a form sheet that still scrolls above the keyboard. */
 export function AuthScreenLayout({
   logo,
   kicker,
@@ -57,101 +61,100 @@ export function AuthScreenLayout({
     };
   }, []);
 
-  const logoSize = keyboardOpen ? { width: 88, height: 88 } : { width: 148, height: 148 };
+  const logoBox = keyboardOpen ? 64 : 104;
 
   return (
-    <Screen style={{ padding: 0 }} backgroundColor="#0B3A96">
+    <Screen style={{ padding: 0, maxWidth: undefined }} backgroundColor={theme.colors.primaryDark}>
+      <StatusBar style="light" />
       <KeyboardAvoidingView
         style={{ flex: 1, width: '100%' }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 6 : 0}
       >
         <ScrollView
-          style={{ flex: 1 }}
-          scrollEnabled
+          style={{ flex: 1, backgroundColor: theme.colors.card }}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
           automaticallyAdjustKeyboardInsets
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{
-            flexGrow: 1,
-            paddingBottom: Math.max(theme.spacing.xl, keyboardInset + 16),
-          }}
+          contentContainerStyle={{ flexGrow: 1 }}
         >
           <LinearGradient
-            colors={['#0E4ED8', '#0B3A96', '#06215F']}
+            colors={theme.gradient.hero}
             start={{ x: 0.1, y: 0 }}
             end={{ x: 0.9, y: 1 }}
             style={{
-              paddingHorizontal: 20,
-              paddingTop: keyboardOpen ? 8 : 12,
-              paddingBottom: keyboardOpen ? 28 : 36,
-              borderBottomLeftRadius: 28,
-              borderBottomRightRadius: 28,
+              paddingHorizontal: 24,
+              paddingTop: keyboardOpen ? 12 : 28,
+              paddingBottom: keyboardOpen ? 40 : 56,
               overflow: 'hidden',
             }}
           >
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                width: 180,
-                height: 180,
-                borderRadius: 90,
-                backgroundColor: 'rgba(0,183,245,0.28)',
-                top: -50,
-                right: -40,
-              }}
-            />
-            <View style={{ alignItems: 'center' }}>
+            <View pointerEvents="none" style={[decorCircle, { width: 220, height: 220, top: -80, right: -60, backgroundColor: 'rgba(0,183,245,0.30)' }]} />
+            <View pointerEvents="none" style={[decorCircle, { width: 140, height: 140, bottom: -50, left: -40, backgroundColor: 'rgba(255,255,255,0.08)' }]} />
+
+            <Animated.View entering={FadeInUp.duration(380)} style={{ alignItems: 'center' }}>
               <View
                 style={{
+                  width: logoBox,
+                  height: logoBox,
+                  borderRadius: logoBox / 2,
                   backgroundColor: '#FFFFFF',
-                  borderRadius: 22,
-                  paddingVertical: keyboardOpen ? 6 : 8,
-                  paddingHorizontal: keyboardOpen ? 8 : 10,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 4,
+                  borderColor: 'rgba(255,255,255,0.35)',
+                  overflow: 'hidden',
                 }}
               >
-                <Image source={logo} style={logoSize} resizeMode="contain" accessibilityLabel="WaterMarket" />
+                <Image
+                  source={logo}
+                  style={{ width: logoBox * 0.82, height: logoBox * 0.82 }}
+                  resizeMode="contain"
+                  accessibilityLabel="WaterMarket"
+                  accessibilityIgnoresInvertColors
+                />
               </View>
-              <Text
-                weight="extrabold"
-                style={{
-                  marginTop: keyboardOpen ? 8 : 14,
-                  color: '#B8E8FF',
-                  fontSize: 11,
-                  letterSpacing: 1.4,
-                  textTransform: 'uppercase',
-                }}
-              >
-                {kicker}
-              </Text>
-              <Text weight="extrabold" style={{ marginTop: 4, color: '#FFFFFF', fontSize: keyboardOpen ? 22 : 28 }}>
+              {keyboardOpen ? null : (
+                <Text
+                  variant="caption"
+                  weight="bold"
+                  style={{ marginTop: 16, color: '#B8E8FF', letterSpacing: 1.4, textTransform: 'uppercase' }}
+                >
+                  {kicker}
+                </Text>
+              )}
+              <Text weight="extrabold" style={{ marginTop: keyboardOpen ? 10 : 4, color: '#FFFFFF', fontSize: keyboardOpen ? 20 : 28, lineHeight: keyboardOpen ? 26 : 34 }}>
                 {brand}
               </Text>
               {keyboardOpen ? null : (
-                <Text style={{ marginTop: 6, color: 'rgba(255,255,255,0.82)', textAlign: 'center', lineHeight: 20, fontSize: 14 }}>
+                <Text style={{ marginTop: 6, color: 'rgba(255,255,255,0.84)', textAlign: 'center', lineHeight: 21, fontSize: 14, maxWidth: 320 }}>
                   {tagline}
                 </Text>
               )}
-            </View>
+            </Animated.View>
+
             {keyboardOpen ? null : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 18 }}>
                 {highlights.map((item) => (
                   <View
                     key={item}
                     style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 7,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      paddingHorizontal: 11,
+                      paddingVertical: 6,
                       borderRadius: 999,
                       backgroundColor: 'rgba(255,255,255,0.12)',
                       borderWidth: 1,
-                      borderColor: 'rgba(255,255,255,0.22)',
+                      borderColor: 'rgba(255,255,255,0.2)',
                     }}
                   >
-                    <Text weight="bold" style={{ color: '#FFFFFF', fontSize: 12 }}>
+                    <Ionicons name="checkmark-circle" size={13} color="#7FE0FF" />
+                    <Text variant="caption" weight="semibold" style={{ color: '#FFFFFF' }}>
                       {item}
                     </Text>
                   </View>
@@ -160,29 +163,48 @@ export function AuthScreenLayout({
             )}
           </LinearGradient>
 
-          <View
+          <Animated.View
+            entering={FadeInDown.duration(420).delay(80)}
             style={{
-              marginTop: -18,
-              marginHorizontal: 14,
-              backgroundColor: '#FFFFFF',
-              borderRadius: 22,
-              padding: 16,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              ...theme.shadow.card,
+              flexGrow: 1,
+              marginTop: -28,
+              backgroundColor: theme.colors.card,
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              paddingHorizontal: 22,
+              paddingTop: 26,
+              paddingBottom: Math.max(theme.spacing.xl, keyboardInset + 16),
             }}
           >
-            <Text variant="title" weight="extrabold" style={{ color: theme.colors.navyDeep }}>
-              {title}
-            </Text>
-            <Text variant="muted" style={{ marginTop: 4, lineHeight: 20 }}>
-              {subtitle}
-            </Text>
-            <View style={{ marginTop: 14, gap: theme.spacing.sm }}>{children}</View>
-            {footer ? <View style={{ marginTop: 12 }}>{footer}</View> : null}
-          </View>
+            <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}>
+              <Text variant="h1">{title}</Text>
+              <Text variant="muted" style={{ marginTop: 4, fontSize: 14, lineHeight: 20 }}>
+                {subtitle}
+              </Text>
+              <View style={{ marginTop: 20, gap: 14 }}>{children}</View>
+              {footer ? <View style={{ marginTop: 18 }}>{footer}</View> : null}
+            </View>
+          </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
+  );
+}
+
+const decorCircle = { position: 'absolute' as const, borderRadius: 999 };
+
+/** "Don't have an account? Create one" style link row for auth footers. */
+export function AuthFooterLink({ prompt, action, onPress }: { prompt: string; action: string; onPress: () => void }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', paddingVertical: 6 }}>
+      <Text variant="muted" style={{ fontSize: 14 }}>
+        {prompt}{' '}
+      </Text>
+      <Pressable onPress={onPress} hitSlop={10} accessibilityRole="link">
+        <Text weight="bold" style={{ color: theme.colors.primary, fontSize: 14 }}>
+          {action}
+        </Text>
+      </Pressable>
+    </View>
   );
 }

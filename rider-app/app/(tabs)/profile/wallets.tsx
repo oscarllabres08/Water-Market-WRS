@@ -13,6 +13,7 @@ import { useAuth } from '../../../providers/AuthProvider';
 import { Screen } from '../../../ui/components/Screen';
 import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
 import { TextField } from '../../../ui/components/TextField';
 import { Button } from '../../../ui/components/Button';
 import { theme } from '../../../ui/theme';
@@ -270,9 +271,7 @@ export default function WalletsScreen() {
         </Text>
 
         {error ? (
-          <Text style={{ color: theme.colors.danger, marginTop: 10 }} weight="semibold">
-            {error}
-          </Text>
+          <InlineAlert message={error} style={{ marginTop: 10 }} />
         ) : null}
         {success ? (
           <Text style={{ color: '#0F7B39', marginTop: 10 }} weight="semibold">

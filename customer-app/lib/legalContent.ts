@@ -29,7 +29,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
   {
     heading: '3. Orders & delivery',
     body:
-      'Orders are subject to product availability, store operating hours, and delivery capacity. Prices, delivery fees, and payment methods shown in the App are set by the store. We may confirm, prepare, or cancel orders when necessary (for example, stock issues or invalid payment proof).',
+      'Orders are subject to product availability, store operating hours, and delivery capacity. Prices and payment methods shown in the App are set by the store. Delivery has no extra fee. We may confirm, prepare, or cancel orders when necessary (for example, stock issues or invalid payment proof).',
   },
   {
     heading: '4. Payments',
@@ -76,7 +76,7 @@ export const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: '3. How we use your data',
     body:
-      'We use your information to create and manage your account, process and deliver orders, communicate order updates, calculate delivery fees, manage loyalty rewards, prevent fraud, and improve our service.',
+      'We use your information to create and manage your account, process and deliver orders, communicate order updates, manage loyalty rewards, prevent fraud, and improve our service.',
   },
   {
     heading: '4. Location data',
@@ -96,7 +96,7 @@ export const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: '7. Your choices',
     body:
-      'You may update your profile in the App, disable notifications on your device, or request account deletion by contacting us. You may decline location permission, though some features (distance-based delivery fee) may be limited.',
+      'You may update your profile in the App, disable notifications on your device, or request account deletion by contacting us. You may decline location permission and still order using your written address.',
   },
   {
     heading: '8. Security',

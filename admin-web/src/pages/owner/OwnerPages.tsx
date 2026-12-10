@@ -130,7 +130,7 @@ function useOwnerPeriod(range: OwnerRange, dateInput?: string) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load totals.');
     }
-    setLoading(false);
+      setLoading(false);
   }, [businessId, range, dateInput]);
 
   useEffect(() => {
@@ -310,7 +310,7 @@ function OwnerBusinessIncomeCard({
           <dt>Gross income</dt>
           <dd>{money(row.gross)}</dd>
         </div>
-        <div>
+    <div>
           <dt>Expenses</dt>
           <dd>{money(row.expenses)}</dd>
         </div>
@@ -585,7 +585,7 @@ export function OwnerSalesPage() {
               {topCustomers.map((row, index) => (
                 <li key={row.name}>
                   <span className="owner-rank">{index + 1}</span>
-                  <div>
+    <div>
                     <strong>{row.name}</strong>
                     <span className="owner-top-amount">{money(row.amount)}</span>
                   </div>
@@ -593,7 +593,7 @@ export function OwnerSalesPage() {
               ))}
             </ul>
           </aside>
-        </div>
+      </div>
       </section>
     </div>
   );
@@ -894,7 +894,7 @@ function OwnerPeopleDetailModal({
               <dd>{customer.lastActivity ? new Date(customer.lastActivity).toLocaleString() : '—'}</dd>
             </div>
             {customer.address ? (
-              <div>
+    <div>
                 <dt>Address</dt>
                 <dd>{customer.address}</dd>
               </div>
@@ -1030,7 +1030,7 @@ export function OwnerStaffPage() {
                 <th></th>
               </tr>
             </thead>
-            <tbody>
+          <tbody>
               {visibleStaff.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="muted-block">
@@ -1039,7 +1039,7 @@ export function OwnerStaffPage() {
                 </tr>
               ) : null}
               {visibleStaff.map((row) => (
-                <tr key={row.user_id}>
+              <tr key={row.user_id}>
                   <td>
                     <div className="owner-staff-name">
                       <StaffAvatar name={row.display_name || 'User'} path={null} />
@@ -1054,12 +1054,12 @@ export function OwnerStaffPage() {
                   <td>
                     <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDetail({ kind: 'staff', row })}>
                       Details
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         </section>
       ) : null}
       {filter === 'customer' || showCustomers ? (
@@ -1089,7 +1089,7 @@ export function OwnerStaffPage() {
                     <div className="owner-staff-name">
                       <StaffAvatar name={row.name} path={null} />
                       <strong>{row.name}</strong>
-                    </div>
+      </div>
                   </td>
                   <td>{row.login || '—'}</td>
                   <td>{row.contact || '—'}</td>
@@ -1255,7 +1255,7 @@ export function OwnerSettingsPage() {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                 />
               </div>
-            </div>
+      </div>
             <button type="submit" className="btn btn-primary btn-water" disabled={passwordSaving}>
               {passwordSaving ? 'Updating…' : 'Change password'}
             </button>

@@ -2,6 +2,7 @@ import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect } from 'react';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import { Pressable, Text as RNText, View } from 'react-native';
@@ -170,6 +171,7 @@ function AuthGate() {
 
   return (
     <>
+      <StatusBar style="dark" />
       <Stack screenOptions={{ animation: 'fade_from_bottom', animationDuration: 320 }}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -201,27 +203,39 @@ function AuthGate() {
             style={{
               width: '92%',
               maxWidth: 420,
-              borderRadius: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              borderRadius: 18,
               backgroundColor: theme.colors.card,
               borderWidth: 1,
               borderColor: theme.colors.border,
               paddingVertical: 12,
-              paddingHorizontal: 12,
-              ...{
-                shadowColor: theme.shadow.ink,
-                shadowOpacity: 0.12,
-                shadowRadius: 18,
-                shadowOffset: { width: 0, height: 10 },
-                elevation: 6,
-              },
+              paddingHorizontal: 14,
+              ...theme.shadow.raised,
             }}
           >
-            <Text weight="extrabold" numberOfLines={1} style={{ fontSize: 13 }}>
-              {toast.title}
-            </Text>
-            <Text variant="muted" numberOfLines={2} style={{ marginTop: 2, fontSize: 12, lineHeight: 16 }}>
-              {toast.body}
-            </Text>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 12,
+                backgroundColor: theme.colors.primarySoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="notifications" size={18} color={theme.colors.primary} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text weight="extrabold" numberOfLines={1} style={{ fontSize: 14 }}>
+                {toast.title}
+              </Text>
+              <Text variant="muted" numberOfLines={2} style={{ marginTop: 1, fontSize: 13, lineHeight: 18 }}>
+                {toast.body}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={theme.colors.subtle} />
           </Pressable>
         </Animated.View>
       ) : null}

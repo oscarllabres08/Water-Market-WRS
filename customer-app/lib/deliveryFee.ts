@@ -5,16 +5,19 @@ export const FREE_DELIVERY_MAX_METERS = 500;
 
 export const DELIVERY_FEE_PESOS_PER_CONTAINER = 5;
 
+export type ProductCategory = 'water' | 'bottled_water' | 'ice' | 'other';
+
 export type DeliveryFeeLine = {
-  product: { category?: 'water' | 'other' | null; name?: string };
+  product: { category?: ProductCategory | null; name?: string };
   qty: number;
 };
 
 /** Filled gallon / water refill delivered — not empty container or accessory purchases. */
 export function isWaterRefillDeliveryUnit(product: {
   name?: string;
-  category?: 'water' | 'other' | null;
+  category?: ProductCategory | null;
 }): boolean {
+  if (product.category === 'ice' || product.category === 'bottled_water') return false;
   const name = (product.name ?? '').trim();
   if (!name) return false;
   const n = name.toLowerCase();

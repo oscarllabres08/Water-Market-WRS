@@ -6,7 +6,7 @@ import { BoxIcon, DropIcon, IceIcon } from '../components/UiIcons';
 import { money, publicWrsAssetUrl } from '../lib/format';
 import { recordContainerLend, resolveProfileUserIdForPosName } from '../lib/containerLend';
 import { customerNameKey, loadPosCustomerNames, savePosWalkInCustomer, type PosCustomerOption } from '../lib/posCustomerNames';
-import { isLowStock, stockLabel, tracksStock, type CatalogCategory } from '../lib/inventoryStock';
+import { isLowStock, priceUnitWord, saleUnitOf, stockLabel, storedSaleUnit, tracksStock, type CatalogCategory, type SaleUnit } from '../lib/inventoryStock';
 import { awardPosSaleLoyalty } from '../lib/loyaltyProgram';
 import { type PosPaymentMethod } from '../lib/posPayment';
 import { supabase } from '../lib/supabase';
@@ -20,6 +20,7 @@ type ProductRow = {
   stock_quantity: number | null;
   image_url?: string | null;
   earn_loyalty_points?: boolean;
+  sale_unit?: SaleUnit | null;
 };
 
 type CartLine = {
@@ -28,6 +29,7 @@ type CartLine = {
   unitPrice: number;
   quantity: number;
   image_url?: string | null;
+  saleUnit?: SaleUnit;
 };
 
 type PosCategory = 'all' | CatalogCategory;
@@ -147,7 +149,7 @@ export function PosPage() {
     setLoading(true);
     const { data, error: err } = await supabase
       .from('products')
-      .select('id,name,price,is_available,category,stock_quantity,image_url,earn_loyalty_points')
+      .select('id,name,price,is_available,category,stock_quantity,image_url,earn_loyalty_points,sale_unit')
       .eq('seller_id', businessId)
       .eq('is_available', true)
       .order('sort_order', { ascending: true });
@@ -278,6 +280,7 @@ export function PosPage() {
             unitPrice: Number(p.price),
             quantity: 1,
             image_url: p.image_url,
+            saleUnit: storedSaleUnit(p.category, saleUnitOf(p.sale_unit)),
           },
         ];
       }
@@ -609,9 +612,14 @@ export function PosPage() {
                     <span className={`pos-product-badge pos-product-badge--${p.category}`}>{categoryLabel(p.category)}</span>
                   </div>
                   <h3>{p.name}</h3>
-                  <p className="pos-product-price">{money(Number(p.price))}</p>
+                  <p className="pos-product-price">
+                    {money(Number(p.price))}
+                    {p.category === 'bottled_water' ? ` / ${priceUnitWord(p.category, p.sale_unit)}` : ''}
+                  </p>
                   <p className={`pos-stock${isLowStock(p.stock_quantity) ? ' pos-stock--low' : ''}`}>
-                    {tracksStock(p.category) && p.stock_quantity != null ? stockLabel(p.stock_quantity) : 'In stock'}
+                    {tracksStock(p.category) && p.stock_quantity != null
+                      ? stockLabel(p.stock_quantity, storedSaleUnit(p.category, saleUnitOf(p.sale_unit)))
+                      : 'In stock'}
                   </p>
                 </article>
               );
@@ -650,7 +658,7 @@ export function PosPage() {
                       <div className="pos-cart-line-thumb">{img ? <img src={img} alt="" /> : null}</div>
                       <div className="pos-cart-line-body">
                         <div className="pos-cart-line-title">{l.name}</div>
-                        <div className="pos-cart-line-unit">{money(l.unitPrice)} / pc</div>
+                        <div className="pos-cart-line-unit">{money(l.unitPrice)} / {l.saleUnit === 'case' ? 'case' : 'pc'}</div>
                         <div className="pos-cart-line-foot">
                           <div className="qty-stepper">
                             <button

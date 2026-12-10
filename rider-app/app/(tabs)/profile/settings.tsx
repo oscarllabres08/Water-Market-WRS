@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../providers/AuthProvider';
@@ -9,6 +10,7 @@ import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
 import { TextField } from '../../../ui/components/TextField';
 import { Button } from '../../../ui/components/Button';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
 import { theme } from '../../../ui/theme';
 
 export default function AccountSettingsScreen() {
@@ -62,31 +64,51 @@ export default function AccountSettingsScreen() {
   return (
     <Screen safeAreaEdges={['left', 'right']}>
       <KeyboardAwareScrollView contentContainerStyle={{ paddingBottom: theme.spacing.xl + 120 }}>
-        <Text variant="muted" weight="semibold" style={{ marginTop: 4 }}>
-          Change password to keep your account secure.
-        </Text>
-
-        {error ? (
-          <Text style={{ color: theme.colors.danger, marginTop: 10 }} weight="semibold">
-            {error}
-          </Text>
-        ) : null}
-        {success ? (
-          <Text style={{ color: '#0F7B39', marginTop: 10 }} weight="semibold">
-            {success}
-          </Text>
-        ) : null}
-
-        <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
-          <Card>
-            <View style={{ gap: 10 }}>
-              <TextField label="Current password" value={currentPassword} onChangeText={setCurrentPassword} placeholder="Enter current password" secureTextEntry />
-              <TextField label="New password" value={newPassword} onChangeText={setNewPassword} placeholder="Enter new password" secureTextEntry />
-              <TextField label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Confirm new password" secureTextEntry />
-              <Button title={saving ? 'Updating…' : 'Change password'} disabled={saving} onPress={changePassword} />
+        <Card style={{ padding: 0, overflow: 'hidden' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: theme.spacing.md, backgroundColor: theme.colors.primarySoft }}>
+            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="key-outline" size={20} color={theme.colors.primary} />
             </View>
-          </Card>
-        </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="h2">Change password</Text>
+              <Text variant="muted" style={{ marginTop: 1 }}>
+                Keep your rider account secure.
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ padding: theme.spacing.md, gap: 14 }}>
+            <TextField
+              label="Current password"
+              icon="lock-closed-outline"
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              placeholder="Enter current password"
+              passwordToggleable
+            />
+            <TextField
+              label="New password"
+              icon="lock-open-outline"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="Enter new password"
+              passwordToggleable
+              hint={newPassword && newPassword.length < 6 ? `${6 - newPassword.length} more character(s) needed` : undefined}
+            />
+            <TextField
+              label="Confirm password"
+              icon="shield-checkmark-outline"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Confirm new password"
+              passwordToggleable
+              error={confirmPassword && newPassword !== confirmPassword ? 'Passwords do not match yet.' : null}
+            />
+            {error ? <InlineAlert message={error} /> : null}
+            {success ? <InlineAlert tone="success" message={success} /> : null}
+            <Button title={saving ? 'Updating…' : 'Update password'} loading={saving} onPress={changePassword} />
+          </View>
+        </Card>
       </KeyboardAwareScrollView>
     </Screen>
   );

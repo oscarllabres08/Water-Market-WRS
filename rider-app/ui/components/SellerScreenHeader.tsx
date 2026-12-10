@@ -1,6 +1,4 @@
-import { View } from 'react-native';
-
-import { Text } from './Text';
+import { PageHeader } from './PageHeader';
 import { SellerNotificationsButton } from './SellerNotificationsButton';
 
 export function SellerScreenHeader({
@@ -10,17 +8,8 @@ export function SellerScreenHeader({
   title?: string;
   subtitle: string;
 }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <View style={{ flex: 1 }}>
-        <Text variant="title" weight="extrabold">
-          {title}
-        </Text>
-        <Text variant="muted" weight="bold" style={{ marginTop: 2 }}>
-          {subtitle}
-        </Text>
-      </View>
-      <SellerNotificationsButton />
-    </View>
-  );
+  if (title === 'WaterMarket') {
+    return <PageHeader eyebrow="WaterMarket Rider" title={subtitle} right={<SellerNotificationsButton />} />;
+  }
+  return <PageHeader title={title} subtitle={subtitle} right={<SellerNotificationsButton />} />;
 }

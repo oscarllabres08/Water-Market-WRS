@@ -19,7 +19,6 @@ type GradientPressableProps = PressableProps & {
   innerStyle?: StyleProp<ViewStyle>;
 };
 
-/** Primary action control — cyan → blue gradient (logo). */
 export function GradientPressable({
   children,
   style,
@@ -31,13 +30,13 @@ export function GradientPressable({
     <Pressable
       {...rest}
       disabled={disabled}
-      style={[
+      style={(state) => [
         {
           borderRadius: 14,
           overflow: 'hidden',
-          opacity: disabled ? 0.55 : 1,
+          opacity: disabled ? 0.55 : state.pressed ? 0.9 : 1,
         },
-        style,
+        typeof style === 'function' ? style(state) : style,
       ]}
     >
       <PrimaryGradient />

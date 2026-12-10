@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { profileSubpageScreenOptions } from './stackOptions';
+import { profileSubpageScreenOptions } from '../../../lib/profileStackOptions';
 
 export default function ProfileLayout() {
   return (

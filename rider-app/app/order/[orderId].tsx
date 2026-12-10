@@ -15,6 +15,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { Button } from '../../ui/components/Button';
 import { GradientPressable } from '../../ui/components/PrimaryGradient';
 import { TextField } from '../../ui/components/TextField';
@@ -660,7 +661,7 @@ export default function OrderDetailsScreen() {
 
       <ScrollView contentContainerStyle={{ paddingTop: theme.spacing.xs, gap: theme.spacing.sm, paddingBottom: 28 }}>
         {loading ? <SellerOrdersSkeleton /> : null}
-        {error ? <Text style={{ color: theme.colors.danger }}>{error}</Text> : null}
+        {error ? <InlineAlert message={error} /> : null}
 
         {order ? (
           <>

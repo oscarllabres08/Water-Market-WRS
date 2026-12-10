@@ -12,12 +12,13 @@ export default function LegalLayout() {
         headerShadowVisible: false,
         animation: 'slide_from_right',
         animationDuration: 280,
-        headerBackTitleVisible: false,
+        headerBackButtonDisplayMode: 'minimal',
         headerTitleStyle: {
           fontFamily: theme.font.extrabold,
-          fontSize: 17,
-          color: theme.colors.text,
+          fontSize: 18,
+          color: theme.colors.navyDeep,
         },
+        contentStyle: { backgroundColor: theme.colors.bg },
       }}
     >
       <Stack.Screen name="terms" options={{ title: 'Terms & Conditions' }} />

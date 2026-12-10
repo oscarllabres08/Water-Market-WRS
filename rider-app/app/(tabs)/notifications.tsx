@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,9 @@ import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
 import { Button } from '../../ui/components/Button';
+import { EmptyState } from '../../ui/components/EmptyState';
+import { InlineAlert } from '../../ui/components/InlineAlert';
+import { PageHeader } from '../../ui/components/PageHeader';
 import { theme } from '../../ui/theme';
 
 type NotifRow = {
@@ -113,34 +116,31 @@ export default function NotificationsScreen() {
 
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text variant="title" weight="extrabold" style={{ flex: 1 }}>
-          Notifications
-        </Text>
-        <Button variant="ghost" title="Clear all" onPress={() => void clearAll()} />
-      </View>
-      <Text variant="muted" weight="semibold" style={{ marginTop: 4 }}>
-        {localUnread || unreadCount ? `${Math.max(localUnread, unreadCount)} unread` : 'All caught up'} — synced with push alerts
-      </Text>
+      <PageHeader
+        title="Notifications"
+        subtitle={localUnread || unreadCount ? `${Math.max(localUnread, unreadCount)} unread` : 'All caught up'}
+        right={rows.length > 0 ? <Button variant="ghost" size="sm" title="Clear all" onPress={() => void clearAll()} /> : undefined}
+      />
 
-      {err ? (
-        <Text style={{ color: theme.colors.danger, marginTop: 8 }} weight="bold">
-          {err}
-        </Text>
-      ) : null}
+      {err ? <InlineAlert message={err} style={{ marginTop: 10 }} /> : null}
 
       <ScrollView
         style={{ marginTop: theme.spacing.md }}
         contentContainerStyle={{ paddingBottom: theme.spacing.xl, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
-        {loading ? <Text variant="muted">Loading…</Text> : null}
+        {loading ? (
+          <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+            <ActivityIndicator color={theme.colors.primary} />
+          </View>
+        ) : null}
         {!loading && rows.length === 0 ? (
           <Card>
-            <Text weight="extrabold">No notifications yet</Text>
-            <Text variant="muted" style={{ marginTop: 6 }}>
-              New customer orders and updates from the admin site appear here in realtime.
-            </Text>
+            <EmptyState
+              icon="notifications-off-outline"
+              title="No notifications yet"
+              message="New customer orders and updates from the admin site appear here in realtime."
+            />
           </Card>
         ) : null}
 
@@ -156,26 +156,43 @@ export default function NotificationsScreen() {
                 data: n.data ?? undefined,
               });
             }}
-            style={{
+            style={({ pressed }) => ({
               padding: 14,
-              borderRadius: 16,
+              borderRadius: theme.radius.lg,
               borderWidth: 1,
-              borderColor: theme.colors.border,
-              backgroundColor: n.read_at ? '#FFFFFF' : 'rgba(0,114,240,0.06)',
-            }}
+              borderColor: n.read_at ? theme.colors.border : 'rgba(0,116,240,0.25)',
+              backgroundColor: n.read_at ? '#FFFFFF' : 'rgba(0,116,240,0.05)',
+              opacity: pressed ? 0.88 : 1,
+            })}
           >
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Ionicons
-                name={n.read_at ? 'notifications-outline' : 'notifications'}
-                size={22}
-                color={theme.colors.primary}
-              />
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  backgroundColor: n.read_at ? theme.colors.surfaceMuted : theme.colors.primarySoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons
+                  name={n.read_at ? 'notifications-outline' : 'notifications'}
+                  size={20}
+                  color={n.read_at ? theme.colors.subtle : theme.colors.primary}
+                />
+              </View>
               <View style={{ flex: 1 }}>
-                <Text weight="extrabold">{n.title}</Text>
-                <Text variant="muted" style={{ marginTop: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text weight={n.read_at ? 'semibold' : 'extrabold'} style={{ flex: 1 }}>
+                    {n.title}
+                  </Text>
+                  {n.read_at ? null : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.primary }} />}
+                </View>
+                <Text variant="muted" style={{ marginTop: 2 }}>
                   {n.body}
                 </Text>
-                <Text variant="muted" weight="bold" style={{ marginTop: 6 }}>
+                <Text variant="caption" style={{ marginTop: 6 }}>
                   {timeLabel(n.created_at)}
                 </Text>
               </View>

@@ -16,6 +16,7 @@ import { useAuth } from '../../../providers/AuthProvider';
 import { Screen } from '../../../ui/components/Screen';
 import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
 import { GradientPressable } from '../../../ui/components/PrimaryGradient';
 import { theme } from '../../../ui/theme';
 
@@ -289,7 +290,7 @@ export default function ProfileCustomersListScreen() {
               />
             </View>
 
-            {error ? <Text style={{ color: theme.colors.danger }}>{error}</Text> : null}
+            {error ? <InlineAlert message={error} /> : null}
             {loading ? <Text variant="muted">Loading…</Text> : null}
           </View>
         }
@@ -476,9 +477,7 @@ function BorrowedCustomerCard({
       ) : null}
 
       {actionError ? (
-        <Text style={{ marginTop: 8, color: theme.colors.danger }} weight="semibold">
-          {actionError}
-        </Text>
+        <InlineAlert message={actionError} style={{ marginTop: 8 }} />
       ) : null}
 
       {item.outstanding > 0 ? (

@@ -198,7 +198,7 @@ export function StaffPage() {
       )
     );
     listReady.current = true;
-    setLoading(false);
+      setLoading(false);
   }, [user?.id, businessId]);
 
   const loadDeliveries = useCallback(
@@ -230,8 +230,8 @@ export function StaffPage() {
             : historyRes.error.message
         );
         setDeliveriesLoading(false);
-        return;
-      }
+      return;
+    }
 
       const history = (historyRes.data ?? []) as HistoryRow[];
       const jobs = (jobsRes.data ?? []) as JobRow[];
@@ -490,7 +490,7 @@ export function StaffPage() {
                   Delivery history
                 </button>
               </div>
-            </article>
+        </article>
           );
         })}
       </div>
@@ -508,12 +508,12 @@ export function StaffPage() {
             aria-labelledby="rider-history-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="staff-section-head">
+        <div className="staff-section-head">
               <h2 id="rider-history-title">{selected.display_name?.trim() || 'Rider'} · delivery history</h2>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedId(null)}>
                 Close
               </button>
-            </div>
+        </div>
             {deliveriesLoading ? <p className="staff-empty">Loading deliveries…</p> : null}
             {deliveriesError ? <p className="error-text">{deliveriesError}</p> : null}
             {!deliveriesLoading && !deliveriesError && assigned.length === 0 && delivered.length === 0 ? (
@@ -524,7 +524,7 @@ export function StaffPage() {
             <div className="rider-history-actions">
               <button type="button" className="btn btn-danger btn-sm" onClick={() => setRemoveTarget(selected)}>
                 Remove rider
-              </button>
+                    </button>
             </div>
           </div>
         </div>

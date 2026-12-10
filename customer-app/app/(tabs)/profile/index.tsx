@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { readCurrentAddress } from '../../../lib/currentAddress';
 import { useAuth } from '../../../providers/AuthProvider';
 import { useNotifications } from '../../../providers/NotificationsProvider';
@@ -20,6 +21,11 @@ import { Button } from '../../../ui/components/Button';
 import { NotificationsMenu } from '../../../ui/components/NotificationsMenu';
 import { Skeleton } from '../../../ui/components/Skeleton';
 import { LogoutConfirmModal } from '../../../ui/components/LogoutConfirmModal';
+import { EmptyState } from '../../../ui/components/EmptyState';
+import { IconButton } from '../../../ui/components/IconButton';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
+import { ListGroup, ListRow } from '../../../ui/components/ListGroup';
+import { PageHeader, SectionLabel } from '../../../ui/components/PageHeader';
 import { theme } from '../../../ui/theme';
 
 type ProfileRow = {
@@ -333,58 +339,22 @@ export default function ProfileIndexScreen() {
         }
         contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: theme.spacing.xl + 120 }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
-            <Text variant="title" weight="semibold">
-              Profile
-            </Text>
-            <Text variant="muted" style={{ marginTop: 2 }}>
-              Your name, address, and orders.
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => setNotifOpen(true)}
-            style={{
-              padding: 10,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              backgroundColor: '#fff',
-              position: 'relative',
-            }}
-          >
-            <Ionicons name="notifications-outline" size={22} color={theme.colors.primary} />
-            {unreadCount > 0 ? (
-              <View
-                style={{
-                  position: 'absolute',
-                  top: 6,
-                  right: 6,
-                  minWidth: 18,
-                  height: 18,
-                  paddingHorizontal: 4,
-                  borderRadius: 999,
-                  backgroundColor: theme.colors.primary,
-                  borderWidth: 2,
-                  borderColor: '#fff',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text variant="chip" weight="extrabold" style={{ color: '#fff', fontSize: 10 }}>
-                  {unreadCount > 99 ? '99+' : String(unreadCount)}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-        </View>
+        <PageHeader
+          title="Profile"
+          subtitle="Your details, address, and orders."
+          right={
+            <IconButton icon="notifications-outline" accessibilityLabel="Notifications" badge={unreadCount} onPress={() => setNotifOpen(true)} />
+          }
+        />
 
         {!user ? (
           <Card style={{ marginTop: theme.spacing.md }}>
-            <Text variant="muted">Login to view your profile.</Text>
-            <View style={{ marginTop: 12 }}>
-              <Button title="Login / Register" onPress={() => router.push('/(auth)/sign-in')} />
-            </View>
+            <EmptyState
+              icon="person-circle-outline"
+              title="You're not logged in"
+              message="Log in to see your profile, saved address, and orders."
+              action={<Button title="Log in / Register" onPress={() => router.push('/(auth)/sign-in')} style={{ alignSelf: 'stretch' }} />}
+            />
           </Card>
         ) : (
           <>
@@ -398,13 +368,15 @@ export default function ProfileIndexScreen() {
                 </View>
               ) : (
                 <View>
-                  <View
+                  <LinearGradient
+                    colors={['rgba(0,183,245,0.18)', 'rgba(0,116,240,0.06)']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
-                      gap: 12,
+                      gap: 14,
                       padding: theme.spacing.md,
-                      backgroundColor: 'rgba(0,183,245,0.12)',
                     }}
                   >
                     <Pressable
@@ -471,13 +443,17 @@ export default function ProfileIndexScreen() {
                           }}
                           style={{
                             marginLeft: 'auto',
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
                             paddingHorizontal: 12,
                             paddingVertical: 7,
                             borderRadius: 999,
-                            backgroundColor: '#fff',
+                            backgroundColor: editing ? theme.colors.primary : '#fff',
                           }}
                         >
-                          <Text weight="semibold" style={{ color: theme.colors.primary, fontSize: 13 }}>
+                          <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={14} color={editing ? '#fff' : theme.colors.primary} />
+                          <Text weight="bold" style={{ color: editing ? '#fff' : theme.colors.primary, fontSize: 13 }}>
                             {editing ? 'Done' : 'Edit'}
                           </Text>
                         </Pressable>
@@ -494,19 +470,14 @@ export default function ProfileIndexScreen() {
                         </Text>
                       </Pressable>
                     </View>
-                  </View>
+                  </LinearGradient>
 
                   {!editing && (err || savedMsg) ? (
-                    <Text
-                      style={{
-                        marginHorizontal: theme.spacing.md,
-                        marginTop: 4,
-                        color: err ? theme.colors.danger : theme.colors.success,
-                        fontSize: 13,
-                      }}
-                    >
-                      {err || savedMsg}
-                    </Text>
+                    <InlineAlert
+                      tone={err ? 'error' : 'success'}
+                      message={(err || savedMsg) as string}
+                      style={{ marginHorizontal: theme.spacing.md, marginTop: 12 }}
+                    />
                   ) : null}
 
                   {!editing ? (
@@ -527,15 +498,24 @@ export default function ProfileIndexScreen() {
                   ) : (
                     <View style={{ padding: theme.spacing.md, gap: 10 }}>
                       <Text variant="muted">Update only what you need. Username stays the same.</Text>
-                      <TextField label="Complete name" value={name} onChangeText={setName} placeholder="Juan Dela Cruz" />
+                      <TextField label="Complete name" icon="person-outline" value={name} onChangeText={setName} placeholder="Juan Dela Cruz" />
                       <TextField
                         label="Username"
+                        icon="at-outline"
                         value={usernameFromAccount(profile?.username, user.email) || '—'}
                         editable={false}
                       />
-                      <TextField label="Contact number" value={phone} onChangeText={setPhone} placeholder="09xx xxx xxxx" inputMode="tel" />
+                      <TextField
+                        label="Contact number"
+                        icon="call-outline"
+                        value={phone}
+                        onChangeText={setPhone}
+                        placeholder="09xx xxx xxxx"
+                        inputMode="tel"
+                      />
                       <TextField
                         label="Address"
+                        icon="location-outline"
                         value={address}
                         onChangeText={setAddress}
                         placeholder="House no., street, barangay, city"
@@ -575,101 +555,73 @@ export default function ProfileIndexScreen() {
                             ? 'Location pin saved'
                             : 'No location saved yet'}
                       </Text>
-                      {locationMsg ? <Text variant="muted">{locationMsg}</Text> : null}
+                      {locationMsg ? <InlineAlert tone="info" message={locationMsg} /> : null}
 
-                      {err ? (
-                        <Text weight="semibold" style={{ color: theme.colors.danger }}>
-                          {err}
-                        </Text>
-                      ) : null}
-                      {savedMsg ? (
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 8,
-                            paddingVertical: 8,
-                            paddingHorizontal: 12,
-                            borderRadius: 12,
-                            backgroundColor: 'rgba(47,184,74,0.12)',
-                          }}
-                        >
-                          <Ionicons name="checkmark-circle" size={18} color={theme.colors.success} />
-                          <Text weight="semibold" style={{ color: theme.colors.success, flex: 1 }}>
-                            {savedMsg}
-                          </Text>
-                        </View>
-                      ) : null}
+                      {err ? <InlineAlert message={err} /> : null}
+                      {savedMsg ? <InlineAlert tone="success" message={savedMsg} /> : null}
 
-                      <View style={{ alignSelf: 'flex-start' }}>
                         <Button
                           title={saving ? 'Saving…' : 'Save changes'}
-                          disabled={saving || !hasChanges}
+                        loading={saving}
+                        disabled={!hasChanges}
                           onPress={saveProfile}
-                          style={{ paddingVertical: 8, paddingHorizontal: 16 }}
+                        style={{ marginTop: 4 }}
                         />
-                      </View>
                     </View>
                   )}
                 </View>
               )}
             </Card>
 
-            <Card style={{ marginTop: theme.spacing.sm }}>
-              <Text weight="semibold" style={{ fontSize: 15, marginBottom: 4 }}>
-                More
-              </Text>
-              <Row title="My orders" subtitle="Active and delivered" icon="receipt-outline" onPress={() => router.push('/(tabs)/profile/orders')} />
-              <Divider />
-              <Row
+            <SectionLabel style={{ marginTop: theme.spacing.lg }}>Activity</SectionLabel>
+            <ListGroup>
+              <ListRow
+                title="My orders"
+                subtitle="Track active orders and see past deliveries"
+                icon="receipt-outline"
+                onPress={() => router.push('/(tabs)/profile/orders')}
+              />
+              <ListRow
+                title="Vouchers"
+                subtitle="Points and free refill codes"
+                icon="ticket-outline"
+                tint={theme.colors.successInk}
+                tintBg={theme.colors.successSoft}
+                onPress={() => router.push('/(tabs)/rewards')}
+              />
+            </ListGroup>
+
+            <SectionLabel style={{ marginTop: theme.spacing.lg }}>Settings</SectionLabel>
+            <ListGroup>
+              <ListRow
                 title="Account settings"
-                subtitle="Password"
+                subtitle="Change your password"
                 icon="settings-outline"
                 onPress={() => router.push('/(tabs)/profile/account-settings')}
               />
-              <Divider />
-              <Row title="Notifications" icon="notifications-outline" onPress={() => router.push('/(tabs)/profile/notifications')} />
-              <Divider />
-              <Row title="Help Center" icon="help-circle-outline" onPress={() => router.push('/(tabs)/profile/help')} />
-              <Divider />
-              <Row title="Terms & Conditions" icon="document-text-outline" onPress={() => router.push('/legal/terms')} />
-              <Divider />
-              <Row title="Privacy Policy" icon="shield-checkmark-outline" onPress={() => router.push('/legal/privacy')} />
-            </Card>
+              <ListRow
+                title="Notifications"
+                subtitle="Alerts and sounds"
+                icon="notifications-outline"
+                onPress={() => router.push('/(tabs)/profile/notifications')}
+              />
+            </ListGroup>
 
-            <Pressable
-              onPress={() => !loggingOut && setLogoutModalOpen(true)}
-              disabled={loggingOut}
-              style={{
-                marginTop: theme.spacing.md,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                paddingVertical: 12,
-                paddingHorizontal: 14,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: 'rgba(229,72,77,0.28)',
-                backgroundColor: '#fff',
-                opacity: loggingOut ? 0.6 : 1,
-              }}
-            >
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 10,
-                  backgroundColor: 'rgba(229,72,77,0.1)',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="log-out-outline" size={18} color={theme.colors.danger} />
-              </View>
-              <Text weight="semibold" style={{ flex: 1, color: theme.colors.danger, fontSize: 15 }}>
-                {loggingOut ? 'Logging out…' : 'Log out'}
-              </Text>
-            </Pressable>
+            <SectionLabel style={{ marginTop: theme.spacing.lg }}>Support</SectionLabel>
+            <ListGroup>
+              <ListRow title="Help Center" icon="help-circle-outline" onPress={() => router.push('/(tabs)/profile/help')} />
+              <ListRow title="Terms & Conditions" icon="document-text-outline" onPress={() => router.push('/legal/terms')} />
+              <ListRow title="Privacy Policy" icon="shield-checkmark-outline" onPress={() => router.push('/legal/privacy')} />
+            </ListGroup>
+
+            <ListGroup style={{ marginTop: theme.spacing.lg }}>
+              <ListRow
+                title={loggingOut ? 'Logging out…' : 'Log out'}
+                icon="log-out-outline"
+                destructive
+                onPress={loggingOut ? undefined : () => setLogoutModalOpen(true)}
+              />
+            </ListGroup>
           </>
         )}
       </KeyboardAwareScrollView>
@@ -703,48 +655,6 @@ function ProfileInfo({ icon, label, value }: { icon: IonIconName; label: string;
         </Text>
       </View>
     </View>
-  );
-}
-
-function Divider() {
-  return <View style={{ height: 1, backgroundColor: theme.colors.border }} />;
-}
-
-function Row({
-  title,
-  subtitle,
-  icon,
-  onPress,
-}: {
-  title: string;
-  subtitle?: string;
-  icon: IonIconName;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 }}>
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 11,
-          backgroundColor: 'rgba(0,116,240,0.08)',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons name={icon} size={17} color={theme.colors.primary} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text weight="semibold">{title}</Text>
-        {subtitle ? (
-          <Text variant="chip" style={{ color: theme.colors.muted, marginTop: 1 }}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-    </Pressable>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { sanitizeAuthPassword } from '../../lib/authInputSecurity';
@@ -14,12 +14,11 @@ import {
 import { LEGAL_VERSION } from '../../lib/legalContent';
 import { setLegalOnboardingAccepted } from '../../lib/legalOnboarding';
 import { supabase } from '../../lib/supabase';
-import { AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
-import { Text } from '../../ui/components/Text';
+import { AuthFooterLink, AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
 import { TextField } from '../../ui/components/TextField';
 import { Button } from '../../ui/components/Button';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { LegalAcceptanceRow } from '../../ui/components/LegalAcceptanceRow';
-import { theme } from '../../ui/theme';
 
 const authLogo = require('../../assets/logo.png');
 
@@ -126,17 +125,12 @@ export default function SignUpScreen() {
       highlights={['Saved address', 'Order history', 'Live updates']}
       title="Create account"
       subtitle="Enter your name and a username to get started."
-      footer={
-        <Pressable onPress={() => router.replace('/(auth)/sign-in')} style={{ alignItems: 'center', paddingVertical: 10 }}>
-          <Text weight="bold" style={{ color: theme.colors.primary }}>
-            Back to login
-          </Text>
-        </Pressable>
-      }
+      footer={<AuthFooterLink prompt="Already have an account?" action="Log in" onPress={() => router.replace('/(auth)/sign-in')} />}
     >
-      <View style={{ gap: theme.spacing.sm }}>
+      <View style={{ gap: 14 }}>
           <TextField
             label="Complete name"
+            icon="person-outline"
             value={completeName}
             onChangeText={setCompleteName}
             placeholder="Juan Dela Cruz"
@@ -145,15 +139,18 @@ export default function SignUpScreen() {
           />
           <TextField
             label="Username"
+            icon="at-outline"
             value={username}
             onChangeText={(t) => setUsername(sanitizeCustomerUsername(t))}
             placeholder="juan123"
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={20}
+            hint="3–20 letters, numbers, or underscores. You'll use this to log in."
           />
           <TextField
             label="Password"
+            icon="lock-closed-outline"
             value={password}
             onChangeText={(t) => setPassword(sanitizeAuthPassword(t))}
             placeholder="Create a password"
@@ -164,6 +161,7 @@ export default function SignUpScreen() {
           />
           <TextField
             label="Confirm password"
+            icon="shield-checkmark-outline"
             value={confirmPassword}
             onChangeText={(t) => setConfirmPassword(sanitizeAuthPassword(t))}
             placeholder="Confirm your password"
@@ -173,12 +171,8 @@ export default function SignUpScreen() {
             maxLength={128}
           />
           <LegalAcceptanceRow checked={accepted} onToggle={() => setAccepted((v) => !v)} />
-          {error ? (
-            <Text weight="bold" style={{ color: theme.colors.danger }}>
-              {error}
-            </Text>
-          ) : null}
-          <Button title={loading ? 'Please wait…' : 'Create account'} disabled={loading || !accepted} onPress={submit} />
+          {error ? <InlineAlert message={error} /> : null}
+          <Button title={loading ? 'Creating account…' : 'Create account'} loading={loading} disabled={!accepted} onPress={submit} />
       </View>
     </AuthScreenLayout>
   );

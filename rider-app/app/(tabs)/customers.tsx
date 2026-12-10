@@ -5,6 +5,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
+import { canManageCustomerList } from '../../lib/customerListAccess';
 import { supabase } from '../../lib/supabase';
 import { uniqueRealtimeChannelName } from '../../lib/supabaseRealtime';
 import { publicWrsAssetUrl } from '../../lib/publicAssetUrl';
@@ -12,6 +13,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { theme } from '../../ui/theme';
 import { SellerCustomersSkeleton } from '../../ui/components/Skeleton';
 import { orderGrandTotal } from '../../lib/orderTotal';
@@ -97,7 +99,8 @@ function daysAgoLabel(iso: string | null) {
 
 export default function CustomersScreen() {
   const router = useRouter();
-  const { user, businessId } = useAuth();
+  const { user, businessId, isStoreOwner } = useAuth();
+  const canManageHidden = canManageCustomerList(user, isStoreOwner);
 
   const [rows, setRows] = useState<CustomerRow[]>([]);
   const [hiddenCount, setHiddenCount] = useState(0);
@@ -379,7 +382,7 @@ export default function CustomersScreen() {
                 <Text variant="muted" weight="bold" style={{ marginTop: 2 }}>
                   Customer app and walk-in
                 </Text>
-                {hiddenCount > 0 ? (
+                {canManageHidden && hiddenCount > 0 ? (
                   <Pressable
                     onPress={() => router.push('/customer/hidden')}
                     style={({ pressed }) => ({
@@ -457,7 +460,7 @@ export default function CustomersScreen() {
             </View>
 
             {loading ? <SellerCustomersSkeleton /> : null}
-            {error ? <Text style={{ color: theme.colors.danger }}>{error}</Text> : null}
+            {error ? <InlineAlert message={error} /> : null}
           </Animated.View>
         }
         renderItem={({ item, index }) => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 
 import { theme } from '../theme';
@@ -15,19 +15,17 @@ type TabDef = {
   iconActive: keyof typeof Ionicons.glyphMap;
 };
 
-const INACTIVE_COLOR = theme.colors.muted;
-const INACTIVE_LABEL = theme.colors.tabInactiveLabel;
-const ROW_HEIGHT = 54;
-const PILL_INSET = 6;
-
 const TABS: TabDef[] = [
-  { key: 'orders', label: 'Orders', icon: 'list-outline', iconActive: 'list' },
+  { key: 'orders', label: 'Orders', icon: 'receipt-outline', iconActive: 'receipt' },
   { key: 'delivery', label: 'Delivery', icon: 'navigate-outline', iconActive: 'navigate' },
   { key: 'profile', label: 'Profile', icon: 'person-outline', iconActive: 'person' },
 ];
 
 /** Left → right tab order (Profile last = rightmost). */
 const TAB_ROUTE_ORDER = ['orders', 'delivery', 'profile'] as const;
+
+const PILL_W = 64;
+const PILL_H = 32;
 
 function normalizeRouteName(name: string) {
   return name.replace(/\/index$/, '');
@@ -58,41 +56,48 @@ function TabButton({
   const focus = useSharedValue(isFocused ? 1 : 0);
 
   useEffect(() => {
-    focus.value = withSpring(isFocused ? 1 : 0, { damping: 14, stiffness: 240, mass: 0.55 });
+    focus.value = withSpring(isFocused ? 1 : 0, { damping: 16, stiffness: 260, mass: 0.6 });
   }, [isFocused, focus]);
 
-  const iconAnim = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.92 + focus.value * 0.12 }],
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: focus.value,
+    transform: [{ scaleX: interpolate(focus.value, [0, 1], [0.5, 1]) }],
   }));
-
-  const resolvedIcon = isFocused ? iconActiveName : iconName;
 
   return (
     <Pressable
       onPress={onPress}
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: ROW_HEIGHT,
-        gap: 2,
-      }}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isFocused }}
+      accessibilityLabel={label}
+      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, gap: 4 }}
     >
-      <Animated.View style={[{ alignItems: 'center', justifyContent: 'center' }, iconAnim]}>
-        <Ionicons
-          name={resolvedIcon}
-          size={22}
-          color={isFocused ? theme.colors.primary : INACTIVE_COLOR}
+      <View style={{ width: PILL_W, height: PILL_H, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              width: PILL_W,
+              height: PILL_H,
+              borderRadius: PILL_H / 2,
+              backgroundColor: theme.colors.primarySoft,
+            },
+            pillStyle,
+          ]}
         />
-      </Animated.View>
+        <Ionicons
+          name={isFocused ? iconActiveName : iconName}
+          size={22}
+          color={isFocused ? theme.colors.primary : theme.colors.subtle}
+        />
+      </View>
       <Text
-        variant="chip"
-        weight={isFocused ? 'extrabold' : 'semibold'}
+        variant="caption"
+        weight={isFocused ? 'bold' : 'semibold'}
         numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.68}
         style={{
-          color: isFocused ? theme.colors.primary : INACTIVE_LABEL,
+          color: isFocused ? theme.colors.primary : theme.colors.tabInactiveLabel,
           textAlign: 'center',
           width: '100%',
           paddingHorizontal: 1,
@@ -119,57 +124,23 @@ export function AnimatedTabBar({ state, descriptors, navigation }: BottomTabBarP
   }, [state.routes]);
 
   const activeKey = state.routes[state.index]?.key;
-  const trackWidth = useSharedValue(0);
-  const active = useSharedValue(0);
-  const tabCount = useSharedValue(Math.max(orderedRoutes.length, 1));
-
-  useEffect(() => {
-    tabCount.value = Math.max(orderedRoutes.length, 1);
-    const slot = orderedRoutes.findIndex((route) => route.key === activeKey);
-    active.value = withSpring(slot < 0 ? 0 : slot, { damping: 16, stiffness: 210, mass: 0.65 });
-  }, [active, activeKey, orderedRoutes, tabCount]);
-
-  const indicatorStyle = useAnimatedStyle(() => {
-    const count = Math.max(tabCount.value, 1);
-    const tabW = trackWidth.value / count;
-    return {
-      width: Math.max(tabW - PILL_INSET * 2, 0),
-      opacity: trackWidth.value > 0 ? 1 : 0,
-      transform: [{ translateX: active.value * tabW + PILL_INSET }],
-    };
-  });
+  const focusedOptions = activeKey ? descriptors[activeKey]?.options : undefined;
+  const hidden = (focusedOptions?.tabBarStyle as { display?: string } | undefined)?.display === 'none';
+  if (hidden) return null;
 
   return (
     <View
       style={{
         backgroundColor: theme.colors.tabBar,
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
-        paddingHorizontal: 4,
+        borderTopLeftRadius: 22,
+        borderTopRightRadius: 22,
+        paddingHorizontal: 8,
         paddingTop: 8,
         paddingBottom: 8 + Math.max(insets.bottom, 0),
+        ...theme.shadow.raised,
       }}
     >
-      <View
-        onLayout={(e) => {
-          trackWidth.value = e.nativeEvent.layout.width;
-        }}
-        style={{ flexDirection: 'row', height: ROW_HEIGHT, alignItems: 'center' }}
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              height: ROW_HEIGHT,
-              borderRadius: 16,
-              backgroundColor: 'rgba(0,116,240,0.12)',
-            },
-            indicatorStyle,
-          ]}
-        />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         {orderedRoutes.map((route) => {
           const options = descriptors[route.key]?.options;
           const label = tabLabel(route.name, options);
@@ -207,4 +178,3 @@ export function AnimatedTabBar({ state, descriptors, navigation }: BottomTabBarP
     </View>
   );
 }
-

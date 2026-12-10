@@ -9,7 +9,17 @@ import { useAuth } from '../auth/AuthProvider';
 import { money, publicWrsAssetUrl } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { fetchLoyaltyProgramActive } from '../lib/loyaltyProgram';
-import { isLowStock, LOW_STOCK_THRESHOLD, stockLabel, tracksStock, type CatalogCategory } from '../lib/inventoryStock';
+import {
+  isLowStock,
+  LOW_STOCK_THRESHOLD,
+  priceUnitWord,
+  saleUnitOf,
+  stockLabel,
+  storedSaleUnit,
+  tracksStock,
+  type CatalogCategory,
+  type SaleUnit,
+} from '../lib/inventoryStock';
 import { uploadProductImage } from '../lib/uploadProductImage';
 
 type ProductRow = {
@@ -21,6 +31,7 @@ type ProductRow = {
   earn_loyalty_points: boolean;
   stock_quantity: number | null;
   image_url?: string | null;
+  sale_unit?: SaleUnit | null;
 };
 
 type InvFilter = 'all' | CatalogCategory;
@@ -35,6 +46,7 @@ export function InventoryPage() {
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState<CatalogCategory>('water');
   const [stockQty, setStockQty] = useState('');
+  const [saleUnit, setSaleUnit] = useState<SaleUnit>('pc');
   const [earnLoyalty, setEarnLoyalty] = useState(false);
   const [newImageFile, setNewImageFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,6 +58,7 @@ export function InventoryPage() {
   const [editPrice, setEditPrice] = useState('');
   const [editCategory, setEditCategory] = useState<CatalogCategory>('water');
   const [editStockQty, setEditStockQty] = useState('');
+  const [editSaleUnit, setEditSaleUnit] = useState<SaleUnit>('pc');
   const [editEarnLoyalty, setEditEarnLoyalty] = useState(false);
   const [editImageFile, setEditImageFile] = useState<File | null>(null);
   const [editSaving, setEditSaving] = useState(false);
@@ -66,7 +79,7 @@ export function InventoryPage() {
     setLoading(true);
     const { data, error: err } = await supabase
       .from('products')
-      .select('id,name,price,is_available,category,earn_loyalty_points,stock_quantity,image_url')
+      .select('id,name,price,is_available,category,earn_loyalty_points,stock_quantity,image_url,sale_unit')
       .eq('seller_id', businessId)
       .order('sort_order', { ascending: true });
     if (err) setError(err.message);
@@ -149,7 +162,7 @@ export function InventoryPage() {
     if (tracksStock(category)) {
       const q = Number(stockQty);
       if (!Number.isInteger(q) || q < 0) {
-        setError('Enter a stock quantity of 0 or more pieces.');
+        setError(`Enter a stock quantity of 0 or more ${category === 'bottled_water' && saleUnit === 'case' ? 'cases' : 'pieces'}.`);
         return;
       }
       stock = q;
@@ -167,6 +180,7 @@ export function InventoryPage() {
         price: p,
         is_available: true,
         category,
+        sale_unit: storedSaleUnit(category, saleUnit),
         earn_loyalty_points: loyaltyProgramActive && earnLoyalty,
         stock_quantity: stock,
         image_url: imagePath,
@@ -175,6 +189,7 @@ export function InventoryPage() {
       setName('');
       setPrice('');
       setCategory('water');
+      setSaleUnit('pc');
       setStockQty('');
       setEarnLoyalty(false);
       setNewImageFile(null);
@@ -208,6 +223,7 @@ export function InventoryPage() {
     setEditName(p.name);
     setEditPrice(String(p.price));
     setEditCategory(p.category);
+    setEditSaleUnit(saleUnitOf(p.sale_unit));
     setEditStockQty(p.stock_quantity != null ? String(p.stock_quantity) : '');
     setEditEarnLoyalty(p.earn_loyalty_points);
     setEditImageFile(null);
@@ -225,7 +241,9 @@ export function InventoryPage() {
     if (tracksStock(editCategory)) {
       const q = Number(editStockQty);
       if (!Number.isInteger(q) || q < 0) {
-        setError('Enter a stock quantity of 0 or more pieces.');
+        setError(
+          `Enter a stock quantity of 0 or more ${editCategory === 'bottled_water' && editSaleUnit === 'case' ? 'cases' : 'pieces'}.`
+        );
         return;
       }
       stock = q;
@@ -243,6 +261,7 @@ export function InventoryPage() {
           name: editName.trim(),
           price: p,
           category: editCategory,
+          sale_unit: storedSaleUnit(editCategory, editSaleUnit),
           image_url: imagePath,
           earn_loyalty_points: loyaltyProgramActive && editEarnLoyalty,
           stock_quantity: stock,
@@ -451,7 +470,7 @@ export function InventoryPage() {
                     </select>
                   </div>
                   <div className="field">
-                    <label htmlFor="pprice">Price (₱)</label>
+                    <label htmlFor="pprice">Price (₱){category === 'bottled_water' ? ` / ${saleUnit}` : ''}</label>
                     <input
                       id="pprice"
                       type="number"
@@ -464,6 +483,9 @@ export function InventoryPage() {
                     />
                   </div>
                 </div>
+                {category === 'bottled_water' ? (
+                  <SaleUnitChoice name="add-sale-unit" value={saleUnit} onChange={setSaleUnit} />
+                ) : null}
                 <div className="field">
                   <label htmlFor="pname">Product name</label>
                   <input
@@ -476,7 +498,7 @@ export function InventoryPage() {
                 </div>
                 {tracksStock(category) ? (
                   <div className="field">
-                    <label htmlFor="pstock">Stock quantity (pcs)</label>
+                    <label htmlFor="pstock">Stock quantity ({category === 'bottled_water' && saleUnit === 'case' ? 'cases' : 'pcs'})</label>
                     <input
                       id="pstock"
                       type="number"
@@ -487,7 +509,10 @@ export function InventoryPage() {
                       onChange={(e) => setStockQty(e.target.value)}
                       required
                     />
-                    <p className="field-hint">Low stock alert at {LOW_STOCK_THRESHOLD} pcs.</p>
+                    <p className="field-hint">
+                      Low stock alert at {LOW_STOCK_THRESHOLD}{' '}
+                      {category === 'bottled_water' && saleUnit === 'case' ? 'cases' : 'pcs'}.
+                    </p>
                   </div>
                 ) : null}
                 <ImageUploadField
@@ -554,7 +579,7 @@ export function InventoryPage() {
                     </select>
                   </div>
                   <div className="field">
-                    <label htmlFor="eprice">Price (₱)</label>
+                    <label htmlFor="eprice">Price (₱){editCategory === 'bottled_water' ? ` / ${editSaleUnit}` : ''}</label>
                     <input
                       id="eprice"
                       type="number"
@@ -567,6 +592,9 @@ export function InventoryPage() {
                     />
                   </div>
                 </div>
+                {editCategory === 'bottled_water' ? (
+                  <SaleUnitChoice name="edit-sale-unit" value={editSaleUnit} onChange={setEditSaleUnit} />
+                ) : null}
                 <div className="field">
                   <label htmlFor="ename">Product name</label>
                   <input
@@ -579,7 +607,9 @@ export function InventoryPage() {
                 </div>
                 {tracksStock(editCategory) ? (
                   <div className="field">
-                    <label htmlFor="estock">Stock quantity (pcs)</label>
+                    <label htmlFor="estock">
+                      Stock quantity ({editCategory === 'bottled_water' && editSaleUnit === 'case' ? 'cases' : 'pcs'})
+                    </label>
                     <input
                       id="estock"
                       type="number"
@@ -641,6 +671,35 @@ export function InventoryPage() {
         onConfirm={() => void confirmDeleteProduct()}
       />
     </div>
+  );
+}
+
+function SaleUnitChoice({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value: SaleUnit;
+  onChange: (unit: SaleUnit) => void;
+}) {
+  return (
+    <fieldset className="field inventory-unit-field">
+      <legend>Sold by</legend>
+      <div className="inventory-unit-choice">
+        {(
+          [
+            ['pc', 'Per piece'],
+            ['case', 'Per case'],
+          ] as const
+        ).map(([unit, label]) => (
+          <label key={unit} className={value === unit ? 'is-on' : ''}>
+            <input type="radio" name={name} value={unit} checked={value === unit} onChange={() => onChange(unit)} />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -737,7 +796,7 @@ function InventoryRow({
         </div>
         <div className="inventory-row-info">
           <p className="inventory-row-price">
-            {money(Number(p.price))} <span>/ pc</span>
+            {money(Number(p.price))} <span>/ {priceUnitWord(p.category, saleUnitOf(p.sale_unit))}</span>
           </p>
           {tracksStock(p.category) ? (
             p.stock_quantity == null ? (
@@ -748,7 +807,7 @@ function InventoryRow({
               <p
                 className={`inventory-row-stock${p.stock_quantity <= 0 ? ' out' : isLowStock(p.stock_quantity) ? ' low' : ' in'}`}
               >
-                <span className="stock-dot" /> {stockLabel(p.stock_quantity)}
+                <span className="stock-dot" /> {stockLabel(p.stock_quantity, storedSaleUnit(p.category, saleUnitOf(p.sale_unit)))}
               </p>
             )
           ) : (

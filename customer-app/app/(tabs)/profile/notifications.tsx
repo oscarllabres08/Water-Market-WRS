@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, Switch, View } from 'react-native';
+import { ScrollView, Switch } from 'react-native';
 
 import { useAuth } from '../../../providers/AuthProvider';
 import { supabase } from '../../../lib/supabase';
 import { Screen } from '../../../ui/components/Screen';
-import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
+import { ListGroup, ListRow } from '../../../ui/components/ListGroup';
 import { theme } from '../../../ui/theme';
 
 export default function NotificationsSettingsScreen() {
@@ -46,80 +47,58 @@ export default function NotificationsSettingsScreen() {
   return (
     <Screen style={{ padding: 0 }} safeAreaEdges={['left', 'right']}>
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: theme.spacing.xl }}>
-        <Card>
-          <Text variant="muted" style={{ marginTop: 4 }}>
-            Manage pop-ups and sound alerts.
-          </Text>
+        <Text variant="muted" style={{ marginBottom: 12, paddingHorizontal: 4 }}>
+          Choose how WaterMarket tells you about your orders.
+        </Text>
+        <ListGroup>
+          <ListRow
+            icon="notifications-outline"
+            title="Receive notifications"
+            subtitle="Pop-up when your order status changes"
+            right={
+              <PrefSwitch
+                value={notifEnabled}
+                disabled={saving}
+                onChange={(v) => {
+                  setNotifEnabled(v);
+                  if (!v) setSoundEnabled(false);
+                  updatePrefs({ notifications_enabled: v, notification_sound_enabled: v ? soundEnabled : false });
+                }}
+              />
+            }
+          />
+          <ListRow
+            icon="volume-high-outline"
+            title="Notification sound"
+            subtitle={notifEnabled ? 'Play a sound for new alerts' : 'Turn on notifications first'}
+            right={
+              <PrefSwitch
+                value={soundEnabled}
+                disabled={!notifEnabled || saving}
+                onChange={(v) => {
+                  setSoundEnabled(v);
+                  updatePrefs({ notification_sound_enabled: v });
+                }}
+              />
+            }
+          />
+        </ListGroup>
 
-          <View style={{ marginTop: 12 }}>
-            <ToggleRow
-              title="Receive notifications"
-              subtitle="Show a pop-up when order status changes."
-              value={notifEnabled}
-              disabled={saving}
-              onChange={(v) => {
-                setNotifEnabled(v);
-                if (!v) setSoundEnabled(false);
-                updatePrefs({ notifications_enabled: v, notification_sound_enabled: v ? soundEnabled : false });
-              }}
-            />
-            <Divider />
-            <ToggleRow
-              title="Notification sound"
-              subtitle="Play sound for new notifications."
-              value={soundEnabled}
-              disabled={!notifEnabled || saving}
-              onChange={(v) => {
-                setSoundEnabled(v);
-                updatePrefs({ notification_sound_enabled: v });
-              }}
-            />
-          </View>
-
-          {err ? (
-            <Text weight="bold" style={{ marginTop: 12, color: theme.colors.danger }}>
-              {err}
-            </Text>
-          ) : null}
-        </Card>
+        {err ? <InlineAlert message={err} style={{ marginTop: 12 }} /> : null}
       </ScrollView>
     </Screen>
   );
 }
 
-function Divider() {
-  return <View style={{ height: 1, backgroundColor: theme.colors.border }} />;
-}
-
-function ToggleRow({
-  title,
-  subtitle,
-  value,
-  disabled,
-  onChange,
-}: {
-  title: string;
-  subtitle: string;
-  value: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
+function PrefSwitch({ value, disabled, onChange }: { value: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 }}>
-      <View style={{ flex: 1 }}>
-        <Text weight="bold">{title}</Text>
-        <Text variant="muted" style={{ marginTop: 2 }}>
-          {subtitle}
-        </Text>
-      </View>
-      <Switch
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-        trackColor={{ false: 'rgba(7,20,46,0.12)', true: 'rgba(0,114,240,0.35)' }}
-        thumbColor={value ? theme.colors.primary : '#fff'}
-      />
-    </View>
+    <Switch
+      value={value}
+      disabled={disabled}
+      onValueChange={onChange}
+      trackColor={{ false: 'rgba(11,26,51,0.14)', true: 'rgba(0,116,240,0.4)' }}
+      thumbColor={value ? theme.colors.primary : '#fff'}
+    />
   );
 }
 

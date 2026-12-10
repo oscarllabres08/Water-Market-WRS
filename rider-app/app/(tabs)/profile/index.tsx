@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ComponentProps } from 'react';
 import { ActivityIndicator, Image, Pressable, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,10 +12,11 @@ import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../providers/AuthProvider';
 import { KeyboardAwareScrollView } from '../../../ui/components/KeyboardAwareScrollView';
 import { Screen } from '../../../ui/components/Screen';
-import { Card } from '../../../ui/components/Card';
 import { GradientCard } from '../../../ui/components/GradientCard';
 import { Text } from '../../../ui/components/Text';
-import { Button } from '../../../ui/components/Button';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
+import { ListGroup, ListRow } from '../../../ui/components/ListGroup';
+import { SectionLabel } from '../../../ui/components/PageHeader';
 import { theme } from '../../../ui/theme';
 import { SellerProfileSkeleton } from '../../../ui/components/Skeleton';
 import { LogoutConfirmModal } from '../../../ui/components/LogoutConfirmModal';
@@ -170,11 +170,7 @@ export default function ProfileHomeScreen() {
         <SellerScreenHeader subtitle="Profile" />
 
         {loading ? <SellerProfileSkeleton /> : null}
-        {error ? (
-          <Text style={{ color: theme.colors.danger }} weight="semibold">
-            {error}
-          </Text>
-        ) : null}
+        {error ? <InlineAlert message={error} style={{ marginTop: theme.spacing.md }} /> : null}
 
         {!loading ? (
           <Animated.View entering={FadeInDown.duration(220)} style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
@@ -252,81 +248,60 @@ export default function ProfileHomeScreen() {
             </GradientCard>
 
             {isStoreOwner ? (
-              <Card>
-                <Text weight="semibold">Store back-office</Text>
-                <Text variant="muted" weight="semibold" style={{ marginTop: 4 }}>
-                  Business profile, e-wallets, vouchers, POS, inventory, and staff — use the WaterMarket Admin website on desktop.
-                </Text>
-              </Card>
+              <InlineAlert
+                tone="info"
+                title="Store back-office"
+                message="Business profile, e-wallets, vouchers, POS, inventory, and staff — use the WaterMarket Admin website on desktop."
+              />
             ) : null}
 
-            <Card>
-              <MenuRow
+            <SectionLabel style={{ marginTop: theme.spacing.sm }}>Work</SectionLabel>
+            <ListGroup>
+              <ListRow
                 title="Delivery history"
-                icon="checkbox-outline"
+                subtitle="Completed and past runs"
+                icon="checkmark-done-outline"
                 onPress={() => router.push('/(tabs)/profile/my-deliveries' as never)}
               />
-              <Divider />
-              <MenuRow
+              <ListRow
                 title="Customers list"
+                subtitle="Contacts and addresses"
                 icon="people-outline"
+                tint="#0094C8"
+                tintBg={theme.colors.accentSoft}
                 onPress={() => router.push('/(tabs)/profile/customers')}
               />
-              <Divider />
-              <MenuRow title="Account settings" icon="settings-outline" onPress={() => router.push('/(tabs)/profile/settings')} />
-              <Divider />
-              <MenuRow title="Help Center" icon="help-circle-outline" onPress={() => router.push('/(tabs)/profile/help')} />
-              <Divider />
-              <MenuRow
+            </ListGroup>
+
+            <SectionLabel style={{ marginTop: theme.spacing.sm }}>Settings</SectionLabel>
+            <ListGroup>
+              <ListRow
+                title="Account settings"
+                subtitle="Name and password"
+                icon="settings-outline"
+                onPress={() => router.push('/(tabs)/profile/settings')}
+              />
+              <ListRow
                 title="Notification settings"
+                subtitle="Alerts, sounds, reminders"
                 icon="notifications-outline"
                 onPress={() => router.push('/(tabs)/profile/notification-settings')}
               />
-            </Card>
+              <ListRow title="Help Center" icon="help-circle-outline" onPress={() => router.push('/(tabs)/profile/help')} />
+            </ListGroup>
 
-            <Card>
-              <Text variant="muted" weight="semibold">
-                End session
-              </Text>
-              <View style={{ marginTop: 10 }}>
-                <Button variant="ghost" title="Logout" disabled={loggingOut} onPress={() => !loggingOut && setLogoutModalOpen(true)} />
-              </View>
-            </Card>
+            <ListGroup style={{ marginTop: theme.spacing.sm }}>
+              <ListRow
+                title={loggingOut ? 'Logging out…' : 'Log out'}
+                icon="log-out-outline"
+                destructive
+                onPress={loggingOut ? undefined : () => setLogoutModalOpen(true)}
+              />
+            </ListGroup>
           </Animated.View>
         ) : null}
       </KeyboardAwareScrollView>
     </Screen>
-  );
-}
-
-function Divider() {
-  return <View style={{ height: 1, backgroundColor: theme.colors.border }} />;
-}
-
-type IonIconName = ComponentProps<typeof Ionicons>['name'];
-
-function MenuRow({ title, icon, onPress }: { title: string; icon: IonIconName; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 }}>
-      <View
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 12,
-          backgroundColor: 'rgba(0,114,240,0.08)',
-          borderWidth: 1,
-          borderColor: 'rgba(0,114,240,0.12)',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons name={icon} size={20} color={theme.colors.primary} />
-      </View>
-      <Text weight="semibold" style={{ flex: 1 }}>
-        {title}
-      </Text>
-      <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
-    </Pressable>
   );
 }
 

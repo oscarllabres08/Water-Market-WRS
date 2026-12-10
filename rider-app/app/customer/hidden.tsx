@@ -4,11 +4,13 @@ import { Stack, useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 
+import { canManageCustomerList } from '../../lib/customerListAccess';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { Button } from '../../ui/components/Button';
 import { theme } from '../../ui/theme';
 
@@ -19,7 +21,8 @@ type HiddenRow = {
 
 export default function HiddenCustomersScreen() {
   const router = useRouter();
-  const { user, businessId } = useAuth();
+  const { user, businessId, isStoreOwner, accessReady } = useAuth();
+  const canManageHidden = canManageCustomerList(user, isStoreOwner);
   const sellerId = businessId ?? '';
 
   const [rows, setRows] = useState<HiddenRow[]>([]);
@@ -72,8 +75,13 @@ export default function HiddenCustomersScreen() {
   }, [user, sellerId]);
 
   useEffect(() => {
+    if (!accessReady) return;
+    if (!canManageHidden) {
+      router.back();
+      return;
+    }
     void load();
-  }, [load]);
+  }, [accessReady, canManageHidden, load, router]);
 
   async function restore(customerId: string, label: string) {
     if (!sellerId || restoringId) return;
@@ -148,9 +156,7 @@ export default function HiddenCustomersScreen() {
               </View>
             </View>
             {error ? (
-              <Text weight="bold" style={{ color: theme.colors.danger }}>
-                {error}
-              </Text>
+              <InlineAlert message={error} />
             ) : null}
             {loading ? (
               <Text variant="muted">Loading…</Text>

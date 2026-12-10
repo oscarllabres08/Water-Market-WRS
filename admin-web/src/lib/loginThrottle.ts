@@ -1,6 +1,6 @@
 const MAX_FAILS = 5;
-const LOCK_MS = 5 * 60 * 1000;
-const KEY = 'wm-portal-login-guard-v2';
+const LOCK_MS = 2 * 60 * 1000;
+const KEY = 'wm-portal-login-guard-v3';
 
 type Guard = { fails: number; until: number };
 

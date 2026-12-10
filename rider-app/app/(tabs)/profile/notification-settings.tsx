@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { ScrollView, Switch, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Device from 'expo-device';
 import { ensureAndroidNotificationChannels } from '../../../lib/notificationChannels';
@@ -10,6 +10,8 @@ import { Screen } from '../../../ui/components/Screen';
 import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
 import { Button } from '../../../ui/components/Button';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
+import { ListGroup, ListRow } from '../../../ui/components/ListGroup';
 import { theme } from '../../../ui/theme';
 
 export default function NotificationSettingsScreen() {
@@ -113,43 +115,48 @@ export default function NotificationSettingsScreen() {
   return (
     <Screen safeAreaEdges={['left', 'right']}>
       <ScrollView contentContainerStyle={{ paddingBottom: theme.spacing.xl }}>
-        <Text variant="muted" weight="semibold" style={{ marginTop: 4 }}>
+        <Text variant="muted" style={{ marginTop: 4, marginBottom: 12, paddingHorizontal: 4 }}>
           Manage pop-ups and sound alerts for new orders.
         </Text>
 
-        {error ? (
-          <Text style={{ color: theme.colors.danger, marginTop: 8 }} weight="semibold">
-            {error}
-          </Text>
-        ) : null}
+        {error ? <InlineAlert message={error} style={{ marginBottom: 12 }} /> : null}
 
-        <Card style={{ marginTop: theme.spacing.md }}>
-          <ToggleRow
+        <ListGroup>
+          <ListRow
+            icon="notifications-outline"
             title="Receive notifications"
-            subtitle="Show a pop-up when new orders arrive."
-            value={notifEnabled}
-            disabled={prefsSaving}
-            onChange={(v) => {
-              setNotifEnabled(v);
-              if (!v) setSoundEnabled(false);
-              void updatePrefs({ notifications_enabled: v, notification_sound_enabled: v ? soundEnabled : false });
-            }}
+            subtitle="Pop-up when new orders arrive"
+            right={
+              <PrefSwitch
+                value={notifEnabled}
+                disabled={prefsSaving}
+                onChange={(v) => {
+                  setNotifEnabled(v);
+                  if (!v) setSoundEnabled(false);
+                  void updatePrefs({ notifications_enabled: v, notification_sound_enabled: v ? soundEnabled : false });
+                }}
+              />
+            }
           />
-          <View style={{ height: 1, backgroundColor: theme.colors.border }} />
-          <ToggleRow
+          <ListRow
+            icon="volume-high-outline"
             title="Notification sound"
-            subtitle="Play sound for new notifications."
-            value={soundEnabled}
-            disabled={!notifEnabled || prefsSaving}
-            onChange={(v) => {
-              setSoundEnabled(v);
-              void updatePrefs({ notification_sound_enabled: v });
-            }}
+            subtitle={notifEnabled ? 'Play a sound for new alerts' : 'Turn on notifications first'}
+            right={
+              <PrefSwitch
+                value={soundEnabled}
+                disabled={!notifEnabled || prefsSaving}
+                onChange={(v) => {
+                  setSoundEnabled(v);
+                  void updatePrefs({ notification_sound_enabled: v });
+                }}
+              />
+            }
           />
-        </Card>
+        </ListGroup>
 
-        <Card style={{ marginTop: theme.spacing.sm, gap: 8 }}>
-          <Text weight="extrabold">Background push (app closed)</Text>
+        <Card style={{ marginTop: theme.spacing.md, gap: 10 }}>
+          <Text variant="h2">Background push (app closed)</Text>
           <Text variant="muted" weight="semibold">
             Kapag bukas ang app, Realtime lang ang nagpapakita ng order — hindi FCM. Para may notification sa lock screen
             kapag sarado ang app, kailangan naka-setup ang Supabase Edge Function + system_settings.
@@ -190,27 +197,22 @@ export default function NotificationSettingsScreen() {
           )}
         </Card>
 
-        <Card style={{ marginTop: theme.spacing.sm, gap: 8 }}>
-          <Text weight="extrabold">Test alerts</Text>
+        <Card style={{ marginTop: theme.spacing.md, gap: 10 }}>
+          <Text variant="h2">Test alerts</Text>
           <Text variant="muted" weight="semibold">
             Best test: minimize or swipe away the app, then tap Send test. Dapat may notification sa status bar kahit
             naka-off ang screen.
           </Text>
           <Button
+            variant="secondary"
             title={testBusy ? 'Sending…' : 'Send test notification'}
-            disabled={testBusy || !notifEnabled}
+            loading={testBusy}
+            disabled={!notifEnabled}
+            leadingIcon={<Ionicons name="paper-plane-outline" size={18} color={theme.colors.primary} />}
             onPress={() => void sendTestNotification()}
           />
-          {!notifEnabled ? (
-            <Text variant="muted" weight="semibold">
-              Turn on Receive notifications to test.
-            </Text>
-          ) : null}
-          {testOk ? (
-            <Text weight="semibold" style={{ color: theme.colors.success }}>
-              {testOk}
-            </Text>
-          ) : null}
+          {!notifEnabled ? <Text variant="caption">Turn on Receive notifications to test.</Text> : null}
+          {testOk ? <InlineAlert tone="success" message={testOk} /> : null}
         </Card>
       </ScrollView>
     </Screen>
@@ -233,34 +235,14 @@ function StatusLine({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-function ToggleRow({
-  title,
-  subtitle,
-  value,
-  disabled,
-  onChange,
-}: {
-  title: string;
-  subtitle: string;
-  value: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
+function PrefSwitch({ value, disabled, onChange }: { value: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 }}>
-      <View style={{ flex: 1 }}>
-        <Text weight="semibold">{title}</Text>
-        <Text variant="muted" weight="semibold" style={{ marginTop: 2 }}>
-          {subtitle}
-        </Text>
-      </View>
-      <Switch
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-        trackColor={{ false: 'rgba(7,20,46,0.12)', true: 'rgba(0,114,240,0.35)' }}
-        thumbColor={value ? theme.colors.primary : '#fff'}
-      />
-    </View>
+    <Switch
+      value={value}
+      disabled={disabled}
+      onValueChange={onChange}
+      trackColor={{ false: 'rgba(11,26,51,0.14)', true: 'rgba(0,116,240,0.4)' }}
+      thumbColor={value ? theme.colors.primary : '#fff'}
+    />
   );
 }

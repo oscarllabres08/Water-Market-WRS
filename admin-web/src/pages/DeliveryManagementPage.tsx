@@ -148,7 +148,9 @@ function statusLabel(status: string) {
 }
 
 export function DeliveryManagementPage() {
-  const { businessId, user, isStoreOwner } = useAuth();
+  const { businessId, user, isStoreOwner, isApprovedStaff } = useAuth();
+  const signupChannel = String((user?.user_metadata as { signup_channel?: string } | undefined)?.signup_channel ?? '');
+  const canAssign = isStoreOwner || (isApprovedStaff && signupChannel === 'admin');
   const [rows, setRows] = useState<DeliveryRow[]>([]);
   const [riders, setRiders] = useState<Rider[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
@@ -485,7 +487,7 @@ export function DeliveryManagementPage() {
               <tbody>
                 {visible.map((row) => {
                   const status = shownStatus(row);
-                  const locked = status === 'delivered' || status === 'completed' || status === 'cancelled' || status === 'failed' || !isStoreOwner;
+                  const locked = status === 'delivered' || status === 'completed' || status === 'cancelled' || status === 'failed' || !canAssign;
                   const rider = riders.find((item) => item.user_id === row.job?.rider_id);
                   const riderName = rider?.display_name || 'Unassigned';
                   return (

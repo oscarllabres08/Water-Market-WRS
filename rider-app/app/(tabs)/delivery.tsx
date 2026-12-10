@@ -14,11 +14,52 @@ import { KeyboardAwareScrollView } from '../../ui/components/KeyboardAwareScroll
 import { NewOrderBadge } from '../../ui/components/NewOrderBadge';
 import { Screen } from '../../ui/components/Screen';
 import { SellerScreenHeader } from '../../ui/components/SellerScreenHeader';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { Text } from '../../ui/components/Text';
 import { formatSourceReference } from '../../lib/sourceReference';
 import { theme } from '../../ui/theme';
 
 type DeliveryFilter = 'for_delivery' | 'delivered';
+type DeliveredPeriod = 'today' | 'week' | 'month' | 'year';
+
+const DELIVERED_PERIODS: Array<{ key: DeliveredPeriod; label: string }> = [
+  { key: 'today', label: 'Today' },
+  { key: 'week', label: 'This week' },
+  { key: 'month', label: 'This month' },
+  { key: 'year', label: 'This year' },
+];
+
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function manilaParts(date: Date) {
+  const shifted = new Date(date.getTime() + MANILA_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth(),
+    day: shifted.getUTCDate(),
+    weekday: shifted.getUTCDay(),
+  };
+}
+
+function manilaMidnight(year: number, month: number, day: number) {
+  return Date.UTC(year, month, day) - MANILA_OFFSET_MS;
+}
+
+function periodStartMs(period: DeliveredPeriod, now = new Date()) {
+  const parts = manilaParts(now);
+  if (period === 'today') return manilaMidnight(parts.year, parts.month, parts.day);
+  if (period === 'month') return manilaMidnight(parts.year, parts.month, 1);
+  if (period === 'year') return manilaMidnight(parts.year, 0, 1);
+  const sinceMonday = (parts.weekday + 6) % 7;
+  return manilaMidnight(parts.year, parts.month, parts.day) - sinceMonday * 24 * 60 * 60 * 1000;
+}
+
+function inDeliveredPeriod(iso: string | null, period: DeliveredPeriod, now = new Date()) {
+  if (!iso) return false;
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return false;
+  return at >= periodStartMs(period, now) && at <= now.getTime();
+}
 
 type BatchStatusKey = 'pending' | 'confirmed' | 'preparing' | 'on_the_way' | 'delivered';
 
@@ -64,6 +105,7 @@ type Stop = {
   longitude: number | null;
   items: Item[];
   status: 'for_delivery' | 'in_transit' | 'delivered';
+  deliveredAt: string | null;
   fresh: boolean;
   paymentSettled?: boolean | null;
 };
@@ -133,6 +175,8 @@ export default function DeliveryScreen() {
   const router = useRouter();
   const { user, businessId } = useAuth();
   const [filter, setFilter] = useState<DeliveryFilter>('for_delivery');
+  const [deliveredPeriod, setDeliveredPeriod] = useState<DeliveredPeriod>('today');
+  const [periodOpen, setPeriodOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [storeCoords, setStoreCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [stops, setStops] = useState<Stop[]>([]);
@@ -154,11 +198,11 @@ export default function DeliveryScreen() {
     setError(null);
     const [ordersRes, laundryRes, jobsRes] = await Promise.all([
       supabase
-        .from('orders')
-        .select(
+      .from('orders')
+      .select(
           'id,customer_name,contact_number,delivery_address,landmark,latitude,longitude,status,payment_settled,order_items(product_name,quantity,products(category))'
-        )
-        .eq('seller_id', businessId)
+      )
+      .eq('seller_id', businessId)
         .order('created_at', { ascending: false })
         .limit(300),
       supabase
@@ -169,7 +213,7 @@ export default function DeliveryScreen() {
         .limit(300),
       supabase
         .from('delivery_jobs')
-        .select('id,order_id,laundry_booking_id,rider_id,status')
+        .select('id,order_id,laundry_booking_id,rider_id,status,completed_at')
         .eq('seller_id', businessId),
     ]);
     if (ordersRes.error) {
@@ -185,6 +229,7 @@ export default function DeliveryScreen() {
       laundry_booking_id: string | null;
       rider_id: string | null;
       status: string;
+      completed_at: string | null;
     }[];
     const jobByOrder = new Map(jobs.filter((job) => job.order_id).map((job) => [job.order_id as string, job]));
     const jobByLaundry = new Map(
@@ -236,6 +281,7 @@ export default function DeliveryScreen() {
           longitude: order.longitude,
           items: items.map((item) => ({ name: item.product_name, quantity: item.quantity })),
           status,
+          deliveredAt: job?.completed_at ?? null,
           fresh: order.status === 'pending',
           paymentSettled: order.payment_settled,
         },
@@ -276,6 +322,7 @@ export default function DeliveryScreen() {
                 quantity: item.quantity,
               })),
               status,
+              deliveredAt: job?.completed_at ?? null,
               fresh: booking.status === 'pending',
             },
           ];
@@ -313,9 +360,9 @@ export default function DeliveryScreen() {
     if (!businessId) return;
     let cancelled = false;
     void supabase
-      .from('profiles')
-      .select('latitude,longitude')
-      .eq('user_id', businessId)
+        .from('profiles')
+        .select('latitude,longitude')
+        .eq('user_id', businessId)
       .maybeSingle()
       .then(({ data }) => {
         if (cancelled || typeof data?.latitude !== 'number' || typeof data?.longitude !== 'number') return;
@@ -326,17 +373,23 @@ export default function DeliveryScreen() {
     };
   }, [businessId]);
 
+  const mine = useMemo(() => stops.filter((stop) => stop.assignedToMe), [stops]);
+
   const counts = useMemo(
     () => ({
-      forDelivery: stops.filter((stop) => stop.status === 'for_delivery' || stop.status === 'in_transit').length,
-      delivered: stops.filter((stop) => stop.status === 'delivered').length,
+      forDelivery: mine.filter((stop) => stop.status === 'for_delivery' || stop.status === 'in_transit').length,
+      delivered: mine.filter((stop) => stop.status === 'delivered' && inDeliveredPeriod(stop.deliveredAt, deliveredPeriod)).length,
     }),
-    [stops]
+    [deliveredPeriod, mine]
   );
 
-  const visible = stops.filter((stop) => {
+  const periodLabel = DELIVERED_PERIODS.find((item) => item.key === deliveredPeriod)?.label ?? 'Today';
+
+  const visible = mine.filter((stop) => {
     if (filter === 'for_delivery' && stop.status === 'delivered') return false;
-    if (filter === 'delivered' && stop.status !== 'delivered') return false;
+    if (filter === 'delivered') {
+      if (stop.status !== 'delivered' || !inDeliveredPeriod(stop.deliveredAt, deliveredPeriod)) return false;
+    }
     const q = query.trim().toLowerCase();
     if (q && !stop.customer.toLowerCase().includes(q)) return false;
     return true;
@@ -474,7 +527,7 @@ export default function DeliveryScreen() {
       return;
     }
     setLaundryDetail(stop);
-  }
+    }
 
   const modalStop = laundryDetail;
 
@@ -493,27 +546,25 @@ export default function DeliveryScreen() {
           />
         }
       >
-        <SellerScreenHeader title="My Deliveries" subtitle="Search by customer and filter active or completed runs." />
-        {error ? (
-          <Text weight="bold" style={{ color: theme.colors.danger }}>
-            {error}
-          </Text>
-        ) : null}
+        <SellerScreenHeader title="My Deliveries" subtitle="Only the deliveries assigned to you." />
+        {error ? <InlineAlert message={error} /> : null}
 
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             gap: 8,
+            marginTop: 6,
             paddingHorizontal: 14,
-            height: 48,
-            borderRadius: 14,
+            height: 50,
+            borderRadius: theme.radius.md,
             borderWidth: 1,
             borderColor: theme.colors.border,
             backgroundColor: '#FFFFFF',
+            ...theme.shadow.card,
           }}
         >
-          <Ionicons name="search" size={18} color={theme.colors.muted} />
+          <Ionicons name="search-outline" size={18} color={theme.colors.subtle} />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -540,12 +591,37 @@ export default function DeliveryScreen() {
             active={filter === 'for_delivery'}
             onPress={() => setFilter('for_delivery')}
           />
-          <DeliveryFilterChip
-            label={`Delivered (${counts.delivered})`}
-            active={filter === 'delivered'}
-            onPress={() => setFilter('delivered')}
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <DeliveryFilterChip
+                label={`Delivered (${counts.delivered})`}
+                active={filter === 'delivered'}
+                onPress={() => setFilter('delivered')}
           />
         </View>
+              <Pressable
+              accessibilityLabel={`Delivered period, ${periodLabel}`}
+              onPress={() => setPeriodOpen(true)}
+              hitSlop={6}
+                style={{
+                width: 34,
+                height: 34,
+                marginRight: 2,
+                borderRadius: 10,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: filter === 'delivered' ? 'rgba(0,114,240,0.12)' : 'transparent',
+              }}
+            >
+              <Ionicons name="ellipsis-horizontal" size={18} color={theme.colors.primary} />
+              </Pressable>
+          </View>
+        </View>
+        {filter === 'delivered' ? (
+          <Text variant="muted" style={{ fontSize: 12, marginTop: -2 }}>
+            {periodLabel}
+          </Text>
+        ) : null}
 
         {selectionMode && visible.length > 0 ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -563,8 +639,12 @@ export default function DeliveryScreen() {
         {loading ? <Text variant="muted">Loading your deliveries…</Text> : null}
         {!loading && visible.length === 0 ? (
           <Text variant="muted" weight="semibold">
-            {query.trim() ? 'No matching customer.' : 'No deliveries in this list.'}
-          </Text>
+            {query.trim()
+              ? 'No matching customer.'
+              : filter === 'delivered'
+                ? `No deliveries ${periodLabel.toLowerCase()}.`
+                : 'No deliveries assigned to you.'}
+            </Text>
         ) : null}
 
         {visible.map((stop) => (
@@ -588,7 +668,53 @@ export default function DeliveryScreen() {
           onClear={clearSelection}
           onApply={confirmBatchStatus}
         />
-      ) : null}
+        ) : null}
+
+      <Modal visible={periodOpen} transparent animationType="fade" onRequestClose={() => setPeriodOpen(false)}>
+          <Pressable
+          onPress={() => setPeriodOpen(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(11,27,58,0.45)', justifyContent: 'center', padding: theme.spacing.md }}
+        >
+          <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: 320, alignSelf: 'center' }}>
+            <Card style={{ gap: 4, paddingVertical: 8 }}>
+              <Text weight="semibold" style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
+                Delivered
+              </Text>
+              {DELIVERED_PERIODS.map((item) => {
+                const selected = item.key === deliveredPeriod;
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => {
+                      setDeliveredPeriod(item.key);
+                      setFilter('delivered');
+                      setPeriodOpen(false);
+                    }}
+            style={{
+                      flexDirection: 'row',
+              alignItems: 'center',
+                      gap: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 12,
+                      borderRadius: 10,
+                      backgroundColor: selected ? 'rgba(0,114,240,0.10)' : 'transparent',
+                    }}
+                  >
+                    <Ionicons
+                      name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={18}
+                      color={selected ? theme.colors.primary : theme.colors.subtle}
+                    />
+                    <Text weight={selected ? 'semibold' : 'regular'} style={{ color: selected ? theme.colors.primary : theme.colors.text }}>
+                      {item.label}
+            </Text>
+          </Pressable>
+                );
+              })}
+            </Card>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal visible={!!modalStop} transparent animationType="fade" onRequestClose={() => setLaundryDetail(null)}>
         <Pressable
@@ -735,7 +861,7 @@ function DeliveryBatchStatusBar({
               onPress={handleApplyPress}
               hitSlop={6}
               style={{
-                paddingVertical: 8,
+        paddingVertical: 8,
                 paddingHorizontal: 12,
                 borderRadius: 12,
                 backgroundColor: ready ? theme.colors.primary : '#E4EDF8',
@@ -743,14 +869,14 @@ function DeliveryBatchStatusBar({
             >
               <Text weight="semibold" style={{ fontSize: 13, color: ready ? theme.colors.onPrimary : '#8AA0BB' }}>
                 {busy ? '…' : 'Apply'}
-              </Text>
+      </Text>
             </Pressable>
             <Pressable onPress={onClear} hitSlop={8} style={{ paddingVertical: 8, paddingHorizontal: 6 }}>
               <Text variant="muted" weight="semibold" style={{ fontSize: 12 }}>
                 Clear
               </Text>
             </Pressable>
-          </View>
+    </View>
         </View>
 
         <ScrollView
@@ -764,13 +890,13 @@ function DeliveryBatchStatusBar({
           {BATCH_STATUS_OPTIONS.map((option) => {
             const active = status === option.key;
             const iconColor = active ? theme.colors.primary : '#7A92B0';
-            return (
-              <Pressable
+  return (
+      <Pressable
                 key={option.key}
                 onPress={() => onSelectStatus(option.key)}
-                style={{
+        style={{
                   flexDirection: 'row',
-                  alignItems: 'center',
+          alignItems: 'center',
                   gap: 5,
                   paddingVertical: 6,
                   paddingHorizontal: 10,
@@ -786,8 +912,8 @@ function DeliveryBatchStatusBar({
                   style={{ fontSize: 12, lineHeight: 15, color: active ? theme.colors.primary : theme.colors.text }}
                 >
                   {option.label}
-                </Text>
-              </Pressable>
+        </Text>
+      </Pressable>
             );
           })}
         </ScrollView>
@@ -875,7 +1001,7 @@ function DeliveryCard({
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: stop.fresh ? 44 : 0 }}>
         {selectable ? (
-          <Pressable
+    <Pressable
             onPress={onToggleSelect}
             hitSlop={6}
             accessibilityRole="checkbox"
@@ -887,15 +1013,15 @@ function DeliveryCard({
               borderWidth: 2,
               borderColor: selected ? theme.colors.primary : theme.colors.border,
               backgroundColor: selected ? theme.colors.primary : '#FFFFFF',
-              alignItems: 'center',
+        alignItems: 'center',
               justifyContent: 'center',
             }}
           >
             {selected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
           </Pressable>
         ) : null}
-        <View
-          style={{
+      <View
+        style={{
             paddingVertical: 2,
             paddingHorizontal: 7,
             borderRadius: 999,
@@ -905,9 +1031,9 @@ function DeliveryCard({
           <Text weight="bold" style={{ fontSize: 10, color: meta.accent }}>
             {meta.label}
           </Text>
-        </View>
+      </View>
         <View
-          style={{
+            style={{
             flexDirection: 'row',
             alignItems: 'center',
             gap: 3,
@@ -934,21 +1060,21 @@ function DeliveryCard({
           <Ionicons name="person-outline" size={12} color={theme.colors.muted} />
           <Text weight="semibold" numberOfLines={1} style={{ flex: 1, fontSize: 12 }}>
             {stop.customer}
-          </Text>
-        </View>
+              </Text>
+          </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <Ionicons name="location-outline" size={12} color={theme.colors.muted} />
           <Text variant="muted" numberOfLines={1} style={{ flex: 1, fontSize: 11 }}>
             {place}
-          </Text>
-        </View>
+              </Text>
+            </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <Ionicons name="cube-outline" size={12} color={theme.colors.muted} />
           <Text variant="muted" numberOfLines={1} style={{ flex: 1, fontSize: 11 }}>
             {itemsLine(stop)}
-          </Text>
+            </Text>
+          </View>
         </View>
-      </View>
 
       {showUnpaid ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

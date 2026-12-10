@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../../../providers/AuthProvider';
 import { supabase } from '../../../lib/supabase';
@@ -8,6 +9,12 @@ import { Screen } from '../../../ui/components/Screen';
 import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
 import { Skeleton } from '../../../ui/components/Skeleton';
+import { Button } from '../../../ui/components/Button';
+import { EmptyState } from '../../../ui/components/EmptyState';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
+import { SectionLabel } from '../../../ui/components/PageHeader';
+import { StatusPill } from '../../../ui/components/StatusPill';
+import { orderStatusMeta } from '../../../ui/orderStatus';
 import { theme } from '../../../ui/theme';
 
 type OrderRow = {
@@ -17,16 +24,6 @@ type OrderRow = {
   customer_name: string;
   delivery_address: string;
 };
-
-function statusLabel(s: string) {
-  if (s === 'pending') return 'Pending';
-  if (s === 'confirmed') return 'Confirmed';
-  if (s === 'preparing') return 'Preparing';
-  if (s === 'on_the_way') return 'On the way';
-  if (s === 'delivered') return 'Delivered';
-  if (s === 'cancelled') return 'Cancelled';
-  return s;
-}
 
 type OrderFilter = 'all' | 'active' | 'delivered';
 
@@ -89,15 +86,16 @@ export default function MyOrdersScreen() {
         }
         contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: theme.spacing.xl }}
       >
-        <Text variant="muted" style={{ marginBottom: theme.spacing.sm }}>
-          {filter === 'all'
-            ? 'Active and delivered orders.'
-            : filter === 'active'
-              ? 'Orders still in progress.'
-              : 'Completed deliveries.'}
-        </Text>
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: theme.spacing.md }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            padding: 4,
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.colors.card,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+          }}
+        >
           {(
             [
               { key: 'all' as const, label: 'All' },
@@ -106,154 +104,162 @@ export default function MyOrdersScreen() {
             ] as const
           ).map((opt) => {
             const selected = filter === opt.key;
-            const count =
-              opt.key === 'all'
-                ? rows.length
-                : opt.key === 'active'
-                  ? active.length
-                  : delivered.length;
+            const count = opt.key === 'all' ? rows.length : opt.key === 'active' ? active.length : delivered.length;
             return (
               <Pressable
                 key={opt.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
                 onPress={() => {
                   setFilter(opt.key);
                   setVisibleCount(PAGE_SIZE);
                 }}
                 style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: selected ? theme.colors.primary : theme.colors.border,
-                  backgroundColor: selected ? theme.colors.primary : '#fff',
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  paddingVertical: 9,
+                  borderRadius: 11,
+                  backgroundColor: selected ? theme.colors.primary : 'transparent',
                 }}
               >
-                <Text weight="semibold" style={{ color: selected ? '#fff' : theme.colors.text }}>
+                <Text weight="bold" style={{ color: selected ? '#fff' : theme.colors.muted, fontSize: 14 }}>
                   {opt.label}
-                  {!loading ? ` (${count})` : ''}
                 </Text>
+                {!loading ? (
+                  <View
+                    style={{
+                      minWidth: 20,
+                      paddingHorizontal: 5,
+                      borderRadius: 999,
+                      backgroundColor: selected ? 'rgba(255,255,255,0.24)' : theme.colors.surfaceMuted,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text variant="caption" weight="bold" style={{ color: selected ? '#fff' : theme.colors.muted }}>
+                      {count}
+                    </Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}
         </View>
 
-        {err ? (
-          <Card style={{ marginTop: theme.spacing.md }}>
-            <Text weight="bold" style={{ color: theme.colors.danger }}>
-              {err}
-            </Text>
-          </Card>
-        ) : null}
+        {err ? <InlineAlert message={err} style={{ marginTop: theme.spacing.md }} /> : null}
 
-        {(filter === 'all' || filter === 'active') && (loading || filter === 'active' || shownActive.length > 0) ? (
+        {loading ? (
+          <View style={{ marginTop: theme.spacing.md, gap: 10 }}>
+            <Skeleton height={96} width="100%" radius={20} />
+            <Skeleton height={96} width="100%" radius={20} />
+            <Skeleton height={96} width="100%" radius={20} />
+          </View>
+        ) : filtered.length === 0 ? (
           <Card style={{ marginTop: theme.spacing.md }}>
-            <Text variant="h2" weight="semibold">
-              Active
-            </Text>
-            {loading ? (
-              <View style={{ marginTop: 12, gap: 10 }}>
-                <Skeleton height={74} width="100%" radius={16} />
-                <Skeleton height={74} width="100%" radius={16} />
-              </View>
-            ) : shownActive.length === 0 ? (
-              <Text variant="muted" style={{ marginTop: 10 }}>
-                No active orders.
-              </Text>
-            ) : (
-              <View style={{ marginTop: 10, gap: 10 }}>
-                {shownActive.map((o) => (
-                  <OrderRowCard key={o.id} row={o} onPress={() => router.push(`/order/${o.id}`)} />
-                ))}
-              </View>
-            )}
+            <EmptyState
+              icon={filter === 'delivered' ? 'checkmark-done-outline' : 'receipt-outline'}
+              title={filter === 'delivered' ? 'No deliveries yet' : filter === 'active' ? 'No active orders' : 'No orders yet'}
+              message={
+                filter === 'delivered'
+                  ? 'Completed orders will show up here.'
+                  : 'Your orders will appear here once you place one.'
+              }
+              action={
+                filter === 'delivered' ? undefined : (
+                  <Button title="Order water" onPress={() => router.push('/(tabs)/order')} style={{ alignSelf: 'stretch' }} />
+                )
+              }
+            />
           </Card>
-        ) : null}
-
-        {(filter === 'all' || filter === 'delivered') && (loading || filter === 'delivered' || shownDelivered.length > 0) ? (
-          <Card style={{ marginTop: filter === 'delivered' ? theme.spacing.md : theme.spacing.sm }}>
-            <Text variant="h2" weight="semibold">
-              Delivered
-            </Text>
-            {loading ? (
-              <View style={{ marginTop: 12, gap: 10 }}>
-                <Skeleton height={74} width="100%" radius={16} />
-                <Skeleton height={74} width="100%" radius={16} />
-              </View>
-            ) : shownDelivered.length === 0 ? (
-              <Text variant="muted" style={{ marginTop: 10 }}>
-                No delivered orders yet.
-              </Text>
-            ) : (
-              <View style={{ marginTop: 10, gap: 10 }}>
-                {shownDelivered.map((o) => (
-                  <OrderRowCard key={o.id} row={o} onPress={() => router.push(`/order/${o.id}`)} />
-                ))}
-              </View>
-            )}
-          </Card>
-        ) : null}
+        ) : (
+          <>
+            {shownActive.length > 0 ? (
+              <>
+                <SectionLabel style={{ marginTop: theme.spacing.md }}>{`In progress · ${active.length}`}</SectionLabel>
+                <View style={{ gap: 10 }}>
+                  {shownActive.map((o) => (
+                    <OrderRowCard key={o.id} row={o} onPress={() => router.push(`/order/${o.id}`)} />
+                  ))}
+                </View>
+              </>
+            ) : null}
+            {shownDelivered.length > 0 ? (
+              <>
+                <SectionLabel style={{ marginTop: theme.spacing.md }}>{`Delivered · ${delivered.length}`}</SectionLabel>
+                <View style={{ gap: 10 }}>
+                  {shownDelivered.map((o) => (
+                    <OrderRowCard key={o.id} row={o} onPress={() => router.push(`/order/${o.id}`)} />
+                  ))}
+                </View>
+              </>
+            ) : null}
+          </>
+        )}
 
         {!loading && hasMore ? (
-          <Pressable
+          <Button
+            variant="ghost"
+            title="Show more"
             onPress={() => setVisibleCount((count) => count + PAGE_SIZE)}
-            style={{
-              marginTop: theme.spacing.md,
-              paddingVertical: 12,
-              paddingHorizontal: 14,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              backgroundColor: '#fff',
-              alignItems: 'center',
-            }}
-          >
-            <Text weight="semibold" style={{ color: theme.colors.primary }}>
-              Show more
-            </Text>
-          </Pressable>
+            style={{ marginTop: theme.spacing.md }}
+          />
         ) : null}
       </ScrollView>
     </Screen>
   );
 }
 
+function formatOrderDate(iso: string) {
+  try {
+    return new Date(iso).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+  } catch {
+    return iso;
+  }
+}
+
 function OrderRowCard({ row, onPress }: { row: OrderRow; onPress: () => void }) {
+  const meta = orderStatusMeta(row.status);
   return (
     <Pressable
       onPress={onPress}
-      style={{
+      accessibilityRole="button"
+      accessibilityLabel={`Order from ${formatOrderDate(row.created_at)}, ${meta.label}`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        borderRadius: 16,
-        backgroundColor: 'rgba(255,255,255,0.90)',
-        padding: 12,
-      }}
+        borderRadius: theme.radius.xl,
+        backgroundColor: theme.colors.card,
+        padding: 14,
+        opacity: pressed ? 0.9 : 1,
+        ...theme.shadow.card,
+      })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Text weight="semibold">{row.customer_name || 'Order'}</Text>
-          <Text variant="muted" style={{ marginTop: 2 }}>
-            {new Date(row.created_at).toLocaleString()}
-          </Text>
-          <Text variant="muted" style={{ marginTop: 2 }}>
-            {row.delivery_address}
-          </Text>
-        </View>
-        <View
-          style={{
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-            borderRadius: 999,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            backgroundColor: 'rgba(0,114,240,0.06)',
-          }}
-        >
-          <Text variant="chip" weight="semibold" style={{ color: 'rgba(7,20,46,0.8)' }}>
-            {statusLabel(row.status)}
-          </Text>
-        </View>
+      <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: meta.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={meta.icon} size={21} color={meta.ink} />
       </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text weight="bold" numberOfLines={1} style={{ flex: 1 }}>
+            {row.customer_name || 'Order'}
+          </Text>
+          <StatusPill status={row.status} />
+        </View>
+        <Text variant="caption">{formatOrderDate(row.created_at)}</Text>
+        {row.delivery_address ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name="location-outline" size={12} color={theme.colors.subtle} />
+            <Text variant="caption" numberOfLines={1} style={{ flex: 1, color: theme.colors.muted }}>
+              {row.delivery_address}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={theme.colors.subtle} />
     </Pressable>
   );
 }

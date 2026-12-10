@@ -30,8 +30,11 @@ import { GradientPressable, PrimaryGradient } from '../../ui/components/PrimaryG
 import { TextField } from '../../ui/components/TextField';
 import { Skeleton } from '../../ui/components/Skeleton';
 import { NotificationsMenu } from '../../ui/components/NotificationsMenu';
+import { IconButton } from '../../ui/components/IconButton';
+import { InlineAlert } from '../../ui/components/InlineAlert';
+import { PageHeader } from '../../ui/components/PageHeader';
 import { readCurrentAddress } from '../../lib/currentAddress';
-import { computeDeliveryFee, countDeliveryContainers } from '../../lib/deliveryFee';
+import type { ProductCategory } from '../../lib/deliveryFee';
 import { downloadRemoteImage } from '../../lib/downloadRemoteImage';
 import { theme } from '../../ui/theme';
 
@@ -46,12 +49,80 @@ type Product = {
   price: number;
   is_available: boolean;
   image_url: string | null;
-  category?: 'water' | 'other' | null;
+  category?: ProductCategory | null;
+  sale_unit?: 'pc' | 'case' | null;
 };
 
 type CartLine = { product: Product; qty: number };
 type SortMode = 'default' | 'name' | 'price_asc' | 'price_desc';
-type BrowseTab = 'water' | 'other';
+type BrowseTab = 'water' | 'ice' | 'bottled_water' | 'other';
+
+const BROWSE_TABS: {
+  id: BrowseTab;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  intro: string;
+  subtitle: string;
+  empty: string;
+  search: string;
+}[] = [
+  {
+    id: 'water',
+    label: 'Water refill',
+    icon: 'water',
+    title: 'Water refill',
+    intro: 'Filled gallons, delivered to you.',
+    subtitle: 'Purified Drinking Water',
+    empty: 'No water refills yet. Check Ice, Bottled water, or Others.',
+    search: 'Search water refills',
+  },
+  {
+    id: 'ice',
+    label: 'Ice',
+    icon: 'snow',
+    title: 'Ice',
+    intro: 'Ice tubes and blocks, delivered cold.',
+    subtitle: 'Ice',
+    empty: 'No ice products yet. Check back soon.',
+    search: 'Search ice products',
+  },
+  {
+    id: 'bottled_water',
+    label: 'Bottled water',
+    icon: 'water-outline',
+    title: 'Bottled water',
+    intro: 'Bottles and cases you can order for delivery.',
+    subtitle: 'Bottled water',
+    empty: 'No bottled water yet. Check back soon.',
+    search: 'Search bottled water',
+  },
+  {
+    id: 'other',
+    label: 'Others',
+    icon: 'bag-outline',
+    title: 'Others',
+    intro: 'Supplies, add-ons, and more. Water refills, ice, and bottled water have their own categories.',
+    subtitle: 'Other product',
+    empty: 'No other products yet. Water refills, ice, and bottled water are in their own categories.',
+    search: 'Search other products',
+  },
+];
+
+const TAB_COPY = Object.fromEntries(BROWSE_TABS.map((tab) => [tab.id, tab])) as Record<
+  BrowseTab,
+  (typeof BROWSE_TABS)[number]
+>;
+
+const PREVIEW_TABS: BrowseTab[] = ['ice', 'bottled_water', 'other'];
+
+function browseTabOf(p: Product): BrowseTab {
+  const category = p.category ?? 'water';
+  if (category === 'ice') return 'ice';
+  if (category === 'bottled_water') return 'bottled_water';
+  if (category === 'other') return 'other';
+  return 'water';
+}
 
 type CheckoutWallet = {
   provider: string;
@@ -77,6 +148,12 @@ function checkoutLocationHintColor(message: string) {
 
 function formatMoney(amount: number) {
   return `₱${amount.toFixed(2)}`;
+}
+
+function priceLabel(product: Product) {
+  const amount = formatMoney(product.price);
+  if (product.category !== 'bottled_water') return amount;
+  return `${amount} / ${product.sale_unit === 'case' ? 'case' : 'pc'}`;
 }
 
 function applySort(list: Product[], mode: SortMode): Product[] {
@@ -111,7 +188,6 @@ export default function OrderScreen() {
   const paymentQrDisplaySize = useMemo(() => Math.min(190, Math.max(140, width - 72)), [width]);
 
   const [sellerId, setSellerId] = useState<string | null>(null);
-  const [storeCoords, setStoreCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -190,7 +266,7 @@ export default function OrderScreen() {
 
         const { data: prod, error: prodErr } = await supabase
           .from('products')
-          .select('id,seller_id,name,price,is_available,image_url,category')
+          .select('id,seller_id,name,price,is_available,image_url,category,sale_unit')
           .eq('seller_id', seller.user_id)
           .order('sort_order', { ascending: true })
           .order('created_at', { ascending: true });
@@ -221,27 +297,6 @@ export default function OrderScreen() {
       return () => clearInterval(interval);
     }, [loadProducts])
   );
-
-  useEffect(() => {
-    if (!sellerId) {
-      setStoreCoords(null);
-      return;
-    }
-    void (async () => {
-      const { data } = await supabase
-        .from('profiles')
-        .select('latitude,longitude')
-        .eq('user_id', sellerId)
-        .maybeSingle();
-      const lat = data?.latitude;
-      const lng = data?.longitude;
-      if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
-        setStoreCoords({ latitude: lat, longitude: lng });
-      } else {
-        setStoreCoords(null);
-      }
-    })();
-  }, [sellerId]);
 
   useEffect(() => {
     if (!sellerId) return;
@@ -408,23 +463,7 @@ export default function OrderScreen() {
   const cartCount = useMemo(() => cart.reduce((n, l) => n + l.qty, 0), [cart]);
 
   const subtotal = useMemo(() => cart.reduce((sum, l) => sum + l.product.price * l.qty, 0), [cart]);
-
-  const containerCount = useMemo(() => countDeliveryContainers(cart), [cart]);
-
-  const deliveryQuote = useMemo(
-    () =>
-      computeDeliveryFee({
-        storeLat: storeCoords?.latitude ?? null,
-        storeLng: storeCoords?.longitude ?? null,
-        customerLat: coords?.latitude ?? null,
-        customerLng: coords?.longitude ?? null,
-        containerCount,
-      }),
-    [storeCoords, coords, containerCount]
-  );
-
-  const deliveryFee = deliveryQuote.fee;
-  const total = subtotal + deliveryFee;
+  const total = subtotal;
 
   const gcashWallet = useMemo(() => checkoutWallets.find((w) => w.provider === 'GCash'), [checkoutWallets]);
   const mayaWallet = useMemo(() => checkoutWallets.find((w) => w.provider === 'Maya'), [checkoutWallets]);
@@ -443,17 +482,16 @@ export default function OrderScreen() {
     if (!result.ok) setErr(result.message);
   }
 
-  const waterProducts = useMemo(
-    () =>
-      filterBySearch(applySort(products.filter((p) => (p.category ?? 'water') === 'water'), sortMode), productSearch),
-    [products, sortMode, productSearch]
-  );
+  const productsByTab = useMemo(() => {
+    const groups: Record<BrowseTab, Product[]> = { water: [], ice: [], bottled_water: [], other: [] };
+    for (const p of products) groups[browseTabOf(p)].push(p);
+    for (const key of Object.keys(groups) as BrowseTab[]) {
+      groups[key] = filterBySearch(applySort(groups[key], sortMode), productSearch);
+    }
+    return groups;
+  }, [products, sortMode, productSearch]);
 
-  const otherProducts = useMemo(
-    () =>
-      filterBySearch(applySort(products.filter((p) => (p.category ?? 'water') === 'other'), sortMode), productSearch),
-    [products, sortMode, productSearch]
-  );
+  const waterProducts = productsByTab.water;
 
   const productSearchActive = productSearch.trim().length > 0;
 
@@ -576,8 +614,8 @@ export default function OrderScreen() {
           contact_number: savedPhone,
           latitude: savedLat,
           longitude: savedLng,
-          delivery_fee: deliveryFee,
-          delivery_distance_meters: deliveryQuote.distanceMeters,
+          delivery_fee: 0,
+          delivery_distance_meters: null,
           notes: notes.trim() ? notes.trim() : null,
           status: 'pending',
           payment_method: paymentMethod,
@@ -605,17 +643,6 @@ export default function OrderScreen() {
       }));
       const { error: itemsErr } = await supabase.from('order_items').insert(rows);
       if (itemsErr) throw itemsErr;
-
-      if (deliveryFee > 0) {
-        const { error: feeErr } = await supabase.from('order_items').insert({
-          order_id: order.id,
-          product_id: null,
-          product_name: 'Delivery fee',
-          unit_price: deliveryFee,
-          quantity: 1,
-        });
-        if (feeErr) throw feeErr;
-      }
 
       setProfileDefaults((prev) => ({
         ...(prev ?? {}),
@@ -1002,117 +1029,70 @@ export default function OrderScreen() {
           }}
         >
           {step === 'checkout' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: theme.spacing.md }}>
-              <Pressable
-                onPress={() => setStep('menu')}
-                style={{
-                  padding: 10,
-                  borderRadius: 14,
-                  borderWidth: 1.5,
-                  borderColor: ORDER_BLUE,
-                  backgroundColor: '#fff',
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Back to menu"
-              >
-                <Ionicons name="arrow-back" size={20} color={ORDER_BLUE} />
-              </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: theme.spacing.md }}>
+              <IconButton icon="arrow-back" accessibilityLabel="Back to menu" onPress={() => setStep('menu')} />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, color: theme.colors.muted, fontFamily: theme.font.semibold }}>
+                <Text variant="caption" weight="bold" style={{ color: theme.colors.primary, letterSpacing: 0.6, textTransform: 'uppercase' }}>
                   Review your order
                 </Text>
-                <Text style={{ fontSize: 22, fontFamily: theme.font.extrabold, color: theme.colors.text, marginTop: 2 }}>
-                  Checkout
-                </Text>
+                <Text variant="h1">Checkout</Text>
               </View>
             </View>
           ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: theme.spacing.md }}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={{ fontSize: 28, fontFamily: theme.font.extrabold, color: theme.colors.text, letterSpacing: -0.5 }}>
-                  Order
-                </Text>
-                <Text style={{ fontSize: 14, fontFamily: theme.font.semibold, color: theme.colors.muted, marginTop: 4 }}>
-                  What would you like to order today?
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => setNotifOpen(true)}
-                style={{
-                  width: 46,
-                  height: 46,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: '#E8EAED',
-                  backgroundColor: '#fff',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  position: 'relative',
-                }}
-              >
-                <Ionicons name="notifications-outline" size={22} color={ORDER_BLUE} />
-                {unreadCount > 0 ? (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: 6,
-                      right: 6,
-                      minWidth: 18,
-                      height: 18,
-                      paddingHorizontal: 4,
-                      borderRadius: 999,
-                      backgroundColor: ORDER_BLUE,
-                      borderWidth: 2,
-                      borderColor: '#fff',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text variant="chip" weight="extrabold" style={{ color: '#fff', fontSize: 10 }}>
-                      {unreadCount > 99 ? '99+' : String(unreadCount)}
-                    </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </View>
+            <PageHeader
+              title="Order"
+              subtitle="What would you like to order today?"
+              style={{ marginBottom: theme.spacing.md }}
+              right={
+                <IconButton icon="notifications-outline" accessibilityLabel="Notifications" badge={unreadCount} onPress={() => setNotifOpen(true)} />
+              }
+            />
           )}
 
           {step === 'menu' && !loading && !err ? (
             <View style={{ gap: 12, marginBottom: theme.spacing.lg }}>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <CategoryPill
-                  label="Water"
-                  icon="water"
-                  active={browseTab === 'water'}
-                  onPress={() => setBrowseTab('water')}
-                />
-                <CategoryPill
-                  label="Others"
-                  icon="bag-outline"
-                  active={browseTab === 'other'}
-                  onPress={() => setBrowseTab('other')}
-                />
-              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                nestedScrollEnabled
+                style={{ flexGrow: 0, marginHorizontal: -theme.spacing.md }}
+                contentContainerStyle={{
+                  flexDirection: 'row',
+                  gap: 10,
+                  paddingHorizontal: theme.spacing.md,
+                }}
+              >
+                {BROWSE_TABS.map((tab) => (
+                  <CategoryPill
+                    key={tab.id}
+                    label={tab.label}
+                    icon={tab.icon}
+                    active={browseTab === tab.id}
+                    onPress={() => setBrowseTab(tab.id)}
+                  />
+                ))}
+              </ScrollView>
               <View
                 style={{
                   backgroundColor: '#FFFFFF',
                   borderWidth: 1,
                   borderColor: theme.colors.border,
-                  borderRadius: 14,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
+                  borderRadius: theme.radius.md,
+                  paddingHorizontal: 14,
+                  minHeight: 50,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 10,
+                  ...theme.shadow.card,
                 }}
               >
-                <Ionicons name="search-outline" size={18} color={theme.colors.muted} />
+                <Ionicons name="search-outline" size={18} color={theme.colors.subtle} />
                 <TextInput
                   value={productSearch}
                   onChangeText={setProductSearch}
-                  placeholder={browseTab === 'water' ? 'Search water products' : 'Search other products'}
-                  placeholderTextColor="rgba(106,122,149,0.9)"
-                  style={{ flex: 1, color: theme.colors.text, fontFamily: theme.font.bold, outlineStyle: 'none' }}
+                  placeholder={TAB_COPY[browseTab].search}
+                  placeholderTextColor={theme.colors.subtle}
+                  style={{ flex: 1, paddingVertical: 12, color: theme.colors.text, fontFamily: theme.font.regular, fontSize: 15, outlineStyle: 'none' } as any}
                   autoCorrect={false}
                   autoCapitalize="none"
                   returnKeyType="search"
@@ -1154,11 +1134,12 @@ export default function OrderScreen() {
               </View>
             </View>
           ) : err ? (
-            <Card style={{ marginTop: 4 }}>
-              <Text weight="bold" style={{ color: theme.colors.danger }}>
-                {err}
-              </Text>
-            </Card>
+            <InlineAlert
+              title="Couldn't load products"
+              message={err}
+              style={{ marginTop: 4 }}
+              action={<Button size="sm" variant="ghost" title="Try again" onPress={() => void loadProducts()} style={{ alignSelf: 'flex-start' }} />}
+            />
           ) : null}
 
           {!loading && !err ? (
@@ -1169,9 +1150,9 @@ export default function OrderScreen() {
                     <>
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 17, fontFamily: theme.font.extrabold, color: theme.colors.text }}>Water Products</Text>
+                          <Text style={{ fontSize: 17, fontFamily: theme.font.extrabold, color: theme.colors.text }}>{TAB_COPY.water.title}</Text>
                           <Text style={{ fontSize: 13, fontFamily: theme.font.semibold, color: theme.colors.muted, marginTop: 2 }}>
-                            High quality water, delivered to you.
+                            {TAB_COPY.water.intro}
                           </Text>
                         </View>
                         <Pressable
@@ -1198,10 +1179,10 @@ export default function OrderScreen() {
                       {waterProducts.length === 0 ? (
                         <Text variant="muted" style={{ marginBottom: 16 }}>
                           {productSearchActive
-                            ? `No water products match "${productSearch.trim()}".`
+                            ? `No water refills match "${productSearch.trim()}".`
                             : products.length === 0
-                              ? 'No water products yet. The store may still be setting up catalog items, or products are marked unavailable.'
-                              : 'No water products in this tab — check Others, or ask the seller to set product type to Water and mark items as available.'}
+                              ? 'No products yet. The store may still be setting up catalog items, or products are marked unavailable.'
+                              : TAB_COPY.water.empty}
                         </Text>
                       ) : (
                         <View style={{ gap: 14 }}>
@@ -1217,41 +1198,45 @@ export default function OrderScreen() {
                         </View>
                       )}
 
-                      {!productSearchActive && otherProducts.length > 0 ? (
-                        <View style={{ marginTop: theme.spacing.xl }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                            <Text style={{ flex: 1, fontSize: 17, fontFamily: theme.font.extrabold, color: theme.colors.text }}>
-                              Others
-                            </Text>
-                            <Pressable onPress={() => setBrowseTab('other')} hitSlop={8}>
-                              <Text weight="extrabold" style={{ fontSize: 14, color: ORDER_BLUE }}>
-                                View all ›
-                              </Text>
-                            </Pressable>
-                          </View>
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 8 }}>
-                            {otherProducts.map((p) => (
-                              <OtherProductTile
-                                key={p.id}
-                                product={p}
-                                qty={qtyById[p.id] ?? 0}
-                                imageUri={publicImageUrl(p.image_url)}
-                                onBump={(d) => bump(p.id, d)}
-                              />
-                            ))}
-                          </ScrollView>
-                        </View>
-                      ) : null}
+                      {!productSearchActive
+                        ? PREVIEW_TABS.map((tab) =>
+                            productsByTab[tab].length > 0 ? (
+                              <View key={tab} style={{ marginTop: theme.spacing.xl }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                                  <Text style={{ flex: 1, fontSize: 17, fontFamily: theme.font.extrabold, color: theme.colors.text }}>
+                                    {TAB_COPY[tab].title}
+                                  </Text>
+                                  <Pressable onPress={() => setBrowseTab(tab)} hitSlop={8}>
+                                    <Text weight="extrabold" style={{ fontSize: 14, color: ORDER_BLUE }}>
+                                      View all ›
+                                    </Text>
+                                  </Pressable>
+                                </View>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 8 }}>
+                                  {productsByTab[tab].map((p) => (
+                                    <OtherProductTile
+                                      key={p.id}
+                                      product={p}
+                                      qty={qtyById[p.id] ?? 0}
+                                      imageUri={publicImageUrl(p.image_url)}
+                                      onBump={(d) => bump(p.id, d)}
+                                    />
+                                  ))}
+                                </ScrollView>
+                              </View>
+                            ) : null
+                          )
+                        : null}
                     </>
                   ) : (
                     <>
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontSize: 17, fontFamily: theme.font.extrabold, color: theme.colors.text }}>
-                            Others
+                            {TAB_COPY[browseTab].title}
                           </Text>
                           <Text style={{ fontSize: 13, fontFamily: theme.font.semibold, color: theme.colors.muted, marginTop: 2 }}>
-                            Non-water items — supplies, add-ons, and more. Water refills stay under Water.
+                            {TAB_COPY[browseTab].intro}
                           </Text>
                         </View>
                         <Pressable
@@ -1275,22 +1260,22 @@ export default function OrderScreen() {
                         </Pressable>
                       </View>
 
-                      {otherProducts.length === 0 ? (
+                      {productsByTab[browseTab].length === 0 ? (
                         <Text variant="muted">
                           {productSearchActive
-                            ? `No other products match "${productSearch.trim()}".`
-                            : 'No other products yet. Water refills and jug sizes are under Water.'}
+                            ? `No ${TAB_COPY[browseTab].title.toLowerCase()} products match "${productSearch.trim()}".`
+                            : TAB_COPY[browseTab].empty}
                         </Text>
                       ) : (
                         <View style={{ gap: 14 }}>
-                          {otherProducts.map((p) => (
+                          {productsByTab[browseTab].map((p) => (
                             <WaterProductCard
                               key={p.id}
                               product={p}
                               qty={qtyById[p.id] ?? 0}
                               imageUri={publicImageUrl(p.image_url)}
                               onBump={(d) => bump(p.id, d)}
-                              subtitle="Other product"
+                              subtitle={TAB_COPY[browseTab].subtitle}
                             />
                           ))}
                         </View>
@@ -1399,28 +1384,11 @@ export default function OrderScreen() {
                       }}
                     >
                       <Text weight="extrabold" style={{ fontSize: 15 }}>
-                        Delivery fee
+                        Order total
                       </Text>
-                      <Text variant="muted" style={{ fontSize: 13, lineHeight: 18 }}>
-                        Free within 500 m of the store. Beyond that: ₱5 per water refill (filled gallon). Empty
-                        containers / accessories are not charged delivery fee.
-                      </Text>
-                      <Text weight="semibold" style={{ fontSize: 13, lineHeight: 18 }}>
-                        {deliveryQuote.summary}
-                      </Text>
-                      {!storeCoords ? (
-                        <Text variant="muted" style={{ fontSize: 12 }}>
-                          Seller store GPS is not set — delivery fee stays ₱0 until the store adds location in Business
-                          Profile.
-                        </Text>
-                      ) : null}
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
                         <Text weight="semibold">Subtotal</Text>
                         <Text weight="extrabold">{formatMoney(subtotal)}</Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text weight="semibold">Delivery</Text>
-                        <Text weight="extrabold">{deliveryFee > 0 ? formatMoney(deliveryFee) : 'Free'}</Text>
                       </View>
                       <View
                         style={{
@@ -1928,7 +1896,6 @@ function CategoryPill({
     <Pressable
       onPress={onPress}
       style={{
-        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -1950,51 +1917,11 @@ function CategoryPill({
         style={{
           fontSize: 13,
           color: active ? theme.colors.onPrimary : theme.colors.primaryDark,
-          flexShrink: 1,
         }}
       >
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-function StepperPill({
-  qty,
-  disabled,
-  onDelta,
-}: {
-  qty: number;
-  disabled: boolean;
-  onDelta: (d: number) => void;
-}) {
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderRadius: 999,
-        borderWidth: 1.5,
-        borderColor: ORDER_BLUE,
-        overflow: 'hidden',
-        backgroundColor: '#fff',
-        opacity: disabled ? 0.5 : 1,
-      }}
-    >
-      <Pressable onPress={() => onDelta(-1)} disabled={disabled} style={{ paddingHorizontal: 14, paddingVertical: 8 }}>
-        <Text weight="extrabold" style={{ fontSize: 18, color: ORDER_BLUE }}>
-          −
-        </Text>
-      </Pressable>
-      <Text weight="extrabold" style={{ minWidth: 28, textAlign: 'center', color: theme.colors.text, fontSize: 15 }}>
-        {qty}
-      </Text>
-      <Pressable onPress={() => onDelta(1)} disabled={disabled} style={{ paddingHorizontal: 14, paddingVertical: 8 }}>
-        <Text weight="extrabold" style={{ fontSize: 18, color: ORDER_BLUE }}>
-          +
-        </Text>
-      </Pressable>
-    </View>
   );
 }
 
@@ -2014,96 +1941,154 @@ function WaterProductCard({
   return (
     <View
       style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 12,
-        padding: 14,
-        borderRadius: 16,
+        borderRadius: 18,
         backgroundColor: '#fff',
-        borderWidth: 1,
-        borderColor: '#EEF1F4',
+        borderWidth: 1.5,
+        borderColor: qty > 0 ? ORDER_BLUE : '#EEF1F4',
         ...CARD_RAISE,
         opacity: p.is_available ? 1 : 0.55,
       }}
     >
-      <View
-        style={{
-          width: 96,
-          height: 96,
-          borderRadius: 14,
-          overflow: 'hidden',
-          backgroundColor: '#F0F4FA',
-          borderWidth: 1,
-          borderColor: '#E8EAED',
-          flexShrink: 0,
-        }}
-      >
-        {imageUri ? (
-          <Image source={{ uri: imageUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-        ) : null}
-      </View>
-      <View style={{ flex: 1, minWidth: 0, justifyContent: 'space-between', minHeight: 96 }}>
-        <View style={{ minWidth: 0 }}>
-          <Text
-            weight="extrabold"
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            style={{ fontSize: 16, lineHeight: 20, color: theme.colors.text }}
-          >
+      <View style={{ flexDirection: 'row', gap: 14, padding: 14 }}>
+        <View
+          style={{
+            width: 80,
+            height: 80,
+            borderRadius: 14,
+            overflow: 'hidden',
+            backgroundColor: '#F0F4FA',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          {imageUri ? (
+            <Image source={{ uri: imageUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+          ) : (
+            <Ionicons name="water-outline" size={30} color={ORDER_BLUE} />
+          )}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 }}>
+          <Text weight="extrabold" style={{ fontSize: 16, lineHeight: 21, color: theme.colors.text }}>
             {p.name}
           </Text>
-          <Text
-            numberOfLines={2}
-            ellipsizeMode="tail"
-            style={{
-              fontSize: 13,
-              lineHeight: 18,
-              fontFamily: theme.font.semibold,
-              color: theme.colors.muted,
-              marginTop: 4,
-            }}
-          >
+          <Text style={{ fontSize: 13, lineHeight: 18, fontFamily: theme.font.semibold, color: theme.colors.muted }}>
             {subtitle}
           </Text>
           {!p.is_available ? (
-            <Text variant="chip" weight="extrabold" style={{ color: theme.colors.muted, marginTop: 4 }}>
-              Unavailable
-            </Text>
+            <View
+              style={{
+                alignSelf: 'flex-start',
+                marginTop: 2,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: '#F1F3F6',
+              }}
+            >
+              <Text weight="extrabold" style={{ fontSize: 11, lineHeight: 15, color: theme.colors.muted }}>
+                Unavailable
+              </Text>
+            </View>
           ) : null}
         </View>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginTop: 10,
-            gap: 8,
-          }}
-        >
-          <View
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 999,
-              backgroundColor: ORDER_BLUE_SOFT,
-              borderWidth: 1,
-              borderColor: 'rgba(0,86,210,0.18)',
-            }}
-          >
-            <Text weight="extrabold" style={{ fontSize: 15, color: ORDER_BLUE }}>
-              {formatMoney(p.price)}
-            </Text>
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
-            <StepperPill qty={qty} disabled={!p.is_available} onDelta={onBump} />
-            <Pressable onPress={() => p.is_available && onBump(1)} disabled={!p.is_available} hitSlop={6}>
-              <Text weight="bold" style={{ fontSize: 11, color: ORDER_BLUE }}>
-                Tap to order
-              </Text>
-            </Pressable>
-          </View>
-        </View>
       </View>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 12,
+          borderTopWidth: 1,
+          borderTopColor: '#F0F2F5',
+        }}
+      >
+        <Text weight="extrabold" style={{ flexShrink: 1, fontSize: 18, lineHeight: 24, color: ORDER_BLUE }}>
+          {priceLabel(p)}
+        </Text>
+        <QuantityControl qty={qty} disabled={!p.is_available} onDelta={onBump} />
+      </View>
+    </View>
+  );
+}
+
+function QuantityControl({
+  qty,
+  disabled,
+  onDelta,
+}: {
+  qty: number;
+  disabled: boolean;
+  onDelta: (d: number) => void;
+}) {
+  if (qty === 0) {
+    return (
+      <Pressable
+        onPress={() => onDelta(1)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel="Add to cart"
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 18,
+          height: 40,
+          borderRadius: 999,
+          backgroundColor: disabled ? theme.colors.border : ORDER_BLUE,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+        })}
+      >
+        <Ionicons name="add" size={18} color="#fff" />
+        <Text weight="extrabold" style={{ fontSize: 14, lineHeight: 18, color: '#fff' }}>
+          Add
+        </Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: 40,
+        borderRadius: 999,
+        backgroundColor: ORDER_BLUE_SOFT,
+        borderWidth: 1,
+        borderColor: 'rgba(0,86,210,0.2)',
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <Pressable
+        onPress={() => onDelta(-1)}
+        disabled={disabled}
+        hitSlop={4}
+        accessibilityLabel="Remove one"
+        style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Ionicons name={qty === 1 ? 'trash-outline' : 'remove'} size={18} color={ORDER_BLUE} />
+      </Pressable>
+      <Text weight="extrabold" style={{ minWidth: 24, textAlign: 'center', fontSize: 15, lineHeight: 20, color: theme.colors.text }}>
+        {qty}
+      </Text>
+      <Pressable
+        onPress={() => onDelta(1)}
+        disabled={disabled}
+        hitSlop={4}
+        accessibilityLabel="Add one"
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: 20,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: ORDER_BLUE,
+        }}
+      >
+        <Ionicons name="add" size={18} color="#fff" />
+      </Pressable>
     </View>
   );
 }
@@ -2119,7 +2104,7 @@ function OtherProductTile({
   imageUri: string | null;
   onBump: (delta: number) => void;
 }) {
-  const w = 148;
+  const w = 176;
   return (
     <View
       style={{
@@ -2147,14 +2132,14 @@ function OtherProductTile({
           <Image source={{ uri: imageUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         ) : null}
       </View>
-      <Text weight="extrabold" numberOfLines={2} style={{ fontSize: 13, color: theme.colors.text, minHeight: 34 }}>
+      <Text weight="extrabold" style={{ fontSize: 13, lineHeight: 18, color: theme.colors.text }}>
         {p.name}
       </Text>
       <Text weight="extrabold" style={{ fontSize: 14, color: ORDER_BLUE, marginTop: 4 }}>
-        {formatMoney(p.price)}
+        {priceLabel(p)}
       </Text>
-      <View style={{ marginTop: 10, alignItems: 'center' }}>
-        <StepperPill qty={qty} disabled={!p.is_available} onDelta={onBump} />
+      <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
+        <QuantityControl qty={qty} disabled={!p.is_available} onDelta={onBump} />
       </View>
     </View>
   );

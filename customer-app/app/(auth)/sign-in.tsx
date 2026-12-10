@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { sanitizeAuthPassword } from '../../lib/authInputSecurity';
 import { customerLoginEmail, sanitizeCustomerLogin, usernameTakenMessage } from '../../lib/customerUsername';
 import { supabase } from '../../lib/supabase';
-import { AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
-import { Text } from '../../ui/components/Text';
+import { AuthFooterLink, AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
 import { TextField } from '../../ui/components/TextField';
 import { Button } from '../../ui/components/Button';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { LegalAcceptanceRow } from '../../ui/components/LegalAcceptanceRow';
-import { theme } from '../../ui/theme';
 
 const authLogo = require('../../assets/logo.png');
 
@@ -60,19 +59,16 @@ export default function SignInScreen() {
       brand="WaterMarket"
       tagline="Order water and ice, then follow the delivery to your door."
       highlights={['Browse products', 'Track delivery', 'GCash / Maya']}
-      title="Login"
-      subtitle="Sign in with your username to place an order."
+      title="Welcome back"
+      subtitle="Log in with your username to place an order."
       footer={
-        <Pressable onPress={() => router.push('/(auth)/sign-up')} style={{ alignItems: 'center', paddingVertical: 10 }}>
-          <Text weight="bold" style={{ color: theme.colors.primary }}>
-            Create account
-          </Text>
-        </Pressable>
+        <AuthFooterLink prompt="New to WaterMarket?" action="Create account" onPress={() => router.push('/(auth)/sign-up')} />
       }
     >
-      <View style={{ gap: theme.spacing.sm }}>
+      <View style={{ gap: 14 }}>
           <TextField
             label="Username"
+            icon="person-outline"
             value={username}
             onChangeText={(t) => {
               const cleaned = sanitizeCustomerLogin(t);
@@ -85,6 +81,7 @@ export default function SignInScreen() {
           />
           <TextField
             label="Password"
+            icon="lock-closed-outline"
             value={password}
             onChangeText={(t) => setPassword(sanitizeAuthPassword(t))}
             placeholder="Enter your password"
@@ -94,12 +91,8 @@ export default function SignInScreen() {
             maxLength={128}
           />
           <LegalAcceptanceRow checked={accepted} onToggle={() => setAccepted((v) => !v)} />
-          {error ? (
-            <Text weight="bold" style={{ color: theme.colors.danger }}>
-              {error}
-            </Text>
-          ) : null}
-          <Button title={loading ? 'Please wait…' : 'Login'} disabled={loading || !accepted} onPress={submit} />
+          {error ? <InlineAlert message={error} /> : null}
+          <Button title={loading ? 'Logging in…' : 'Log in'} loading={loading} disabled={!accepted} onPress={submit} />
       </View>
     </AuthScreenLayout>
   );

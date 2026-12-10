@@ -302,10 +302,10 @@ export function LaundryServicesPage() {
       .order('sort_order');
     if (full.error && /description/i.test(full.error.message)) {
       const plain = await supabase
-        .from('laundry_services')
-        .select('id,name,price,unit_label,is_available')
-        .eq('seller_id', businessId)
-        .order('sort_order');
+      .from('laundry_services')
+      .select('id,name,price,unit_label,is_available')
+      .eq('seller_id', businessId)
+      .order('sort_order');
       setError(plain.error ? plain.error.message : null);
       setRows((plain.data ?? []) as Service[]);
       return;
@@ -447,7 +447,7 @@ export function LaundryServicesPage() {
         <h2 className="ly-services-card-title">Add New Service</h2>
         <form className="ly-services-add-form" onSubmit={(event) => void addService(event)}>
           <div className="ly-services-add-fields">
-            <div className="field">
+        <div className="field">
               <label htmlFor="laundry-service-name">
                 Service Name <span className="req">*</span>
               </label>
@@ -458,8 +458,8 @@ export function LaundryServicesPage() {
                 placeholder="e.g. Wash &amp; Fold"
                 required
               />
-            </div>
-            <div className="field">
+        </div>
+        <div className="field">
               <label htmlFor="laundry-service-price">
                 Price (₱) <span className="req">*</span>
               </label>
@@ -473,9 +473,9 @@ export function LaundryServicesPage() {
                 placeholder="e.g. 50.00"
                 required
               />
-            </div>
-            <div className="field">
-              <label htmlFor="laundry-service-unit">Unit</label>
+        </div>
+        <div className="field">
+          <label htmlFor="laundry-service-unit">Unit</label>
               <input
                 id="laundry-service-unit"
                 list="laundry-unit-hints"
@@ -488,7 +488,7 @@ export function LaundryServicesPage() {
                   <option key={hint} value={hint} />
                 ))}
               </datalist>
-            </div>
+        </div>
             <div className="field ly-services-desc-field">
               <label htmlFor="laundry-service-desc">Description (optional)</label>
               <input
@@ -504,7 +504,7 @@ export function LaundryServicesPage() {
               {saving ? 'Adding…' : '+ Add Service'}
             </button>
           </div>
-        </form>
+      </form>
       </section>
 
       <section className="card ly-services-list-card">
@@ -525,9 +525,9 @@ export function LaundryServicesPage() {
         {filtered.length === 0 ? <p className="muted-block">No services yet. Add your first service above.</p> : null}
 
         {filtered.length > 0 ? (
-          <div className="sales-table-scroll">
+        <div className="sales-table-scroll">
             <table className="data-table ly-services-table">
-              <thead>
+            <thead>
                 <tr>
                   <th>#</th>
                   <th>Service Name</th>
@@ -537,10 +537,10 @@ export function LaundryServicesPage() {
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
-              </thead>
-              <tbody>
+            </thead>
+            <tbody>
                 {filtered.map((row, index) => (
-                  <tr key={row.id}>
+                <tr key={row.id}>
                     <td data-label="#">{index + 1}</td>
                     <td data-label="Service Name">
                       <div className="ly-svc-name-cell">
@@ -548,8 +548,8 @@ export function LaundryServicesPage() {
                         <span>{row.name}</span>
                       </div>
                     </td>
-                    <td data-label="Price">{money(Number(row.price))}</td>
-                    <td data-label="Unit">{row.unit_label}</td>
+                  <td data-label="Price">{money(Number(row.price))}</td>
+                  <td data-label="Unit">{row.unit_label}</td>
                     <td className="ly-hide-mobile" data-label="Description">
                       {row.description?.trim() || '—'}
                     </td>
@@ -562,17 +562,17 @@ export function LaundryServicesPage() {
                       <div className="ly-svc-actions">
                         <button type="button" className="ly-svc-btn ly-svc-btn--edit" title="Edit" onClick={() => openEdit(row)}>
                           Edit
-                        </button>
+                    </button>
                         <button type="button" className="ly-svc-btn ly-svc-btn--delete" title="Delete" onClick={() => setDeleteTarget(row)}>
                           Delete
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         ) : null}
 
         <ul className="ly-services-mobile-list" aria-label="Services">
@@ -615,7 +615,7 @@ export function LaundryServicesPage() {
               <div className="field">
                 <label htmlFor="ly-edit-name">Service Name</label>
                 <input id="ly-edit-name" value={editName} onChange={(event) => setEditName(event.target.value)} required />
-              </div>
+      </div>
               <div className="field">
                 <label htmlFor="ly-edit-price">Price (₱)</label>
                 <input
@@ -760,16 +760,16 @@ export function LaundryBookingsPage() {
       <PageHeader title="Bookings" description="Website and counter laundry pickups. Update status and open the map for the route." />
       {error ? <p className="error-text">{error}</p> : null}
       {rows.length === 0 ? (
-        <div className="card card-flat">
+      <div className="card card-flat">
           <p className="muted-block">No bookings yet.</p>
         </div>
       ) : (
         <ul className="ly-bookings-list">
-          {rows.map((row) => {
+              {rows.map((row) => {
             const route = bookingRoute(row, storeOrigin);
             const schedule = new Date(row.scheduled_for).toLocaleString();
             const landmark = bookingInstruction(row.notes);
-            return (
+                return (
               <li key={row.id} className={`ly-booking-card is-${row.status}`}>
                 <div className="ly-booking-card-head">
                   <div>
@@ -804,37 +804,37 @@ export function LaundryBookingsPage() {
                 </div>
                 <div className="ly-booking-foot">
                   <div className={`ly-booking-actions${route ? '' : ' is-solo'}`}>
-                    {route ? (
+                      {route ? (
                       <a className="ly-map ly-map--booking" href={route} target="_blank" rel="noreferrer">
                         Open in map
                       </a>
-                    ) : null}
+                      ) : null}
                     <label className="ly-booking-status">
                       <span className="ly-booking-k">Status</span>
                       <select
                       className={`ly-select ly-select--block is-${row.status}`}
-                      value={row.status}
-                      aria-label={`Booking status for ${row.customer_name}`}
-                      onChange={(event) => {
+                        value={row.status}
+                        aria-label={`Booking status for ${row.customer_name}`}
+                        onChange={(event) => {
                         void supabase
                           .from('laundry_bookings')
                           .update({ status: event.target.value })
                           .eq('id', row.id)
                           .then(() => load());
-                      }}
-                    >
-                      {BOOKING_STATUSES.map((status) => (
+                        }}
+                      >
+                        {BOOKING_STATUSES.map((status) => (
                         <option key={status} value={status}>
                           {bookingStatusLabel(status)}
                         </option>
-                      ))}
-                    </select>
+                        ))}
+                      </select>
                     </label>
-                  </div>
+      </div>
                 </div>
               </li>
-            );
-          })}
+                );
+              })}
         </ul>
       )}
     </div>
@@ -1095,7 +1095,7 @@ export function LaundryPosPage() {
   return (
     <div className="ly-pos-page">
       <header className="ly-pos-hero card">
-        <div>
+    <div>
           <h1>Laundry POS</h1>
           <p>Walk-in sales, receive bookings like the public website, and open pickup maps.</p>
         </div>
@@ -1124,13 +1124,13 @@ export function LaundryPosPage() {
               <section className="card ly-pos-services-panel">
                 <h2 className="ly-pos-panel-title">Services</h2>
                 <p className="muted-block ly-pos-tap-hint">Tap a service card to add it to the ticket.</p>
-                {services.length === 0 ? (
+          {services.length === 0 ? (
                   <p className="muted-block">No services on the POS yet. Add one in Services &amp; pricing.</p>
-                ) : (
+          ) : (
                   <div className="ly-pos-service-grid">
-                    {services.map((service) => {
-                      const qty = cart[service.id] ?? 0;
-                      return (
+              {services.map((service) => {
+                const qty = cart[service.id] ?? 0;
+                return (
                         <article
                           key={service.id}
                           className={`ly-pos-service-card${qty > 0 ? ' is-active' : ''}`}
@@ -1146,68 +1146,68 @@ export function LaundryPosPage() {
                           }}
                         >
                           <span className={`ly-svc-icon ly-svc-icon--${serviceIconClass(service.name)}`} aria-hidden />
-                          <strong>{service.name}</strong>
+                    <strong>{service.name}</strong>
                           <span className="ly-pos-service-price">{laundryPriceLabel(Number(service.price), service.unit_label)}</span>
                           <div className="ly-step" onClick={(event) => event.stopPropagation()}>
                             <button type="button" aria-label={`Decrease ${service.name}`} onClick={() => setQty(service.id, qty - 1)}>
                               −
                             </button>
-                            <b>{qty}</b>
+                      <b>{qty}</b>
                             <button type="button" aria-label={`Increase ${service.name}`} onClick={() => setQty(service.id, qty + 1)}>
                               +
                             </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
               <aside className="card ly-ticket ly-pos-ticket">
                 <h2 className="ly-pos-panel-title">Ticket</h2>
-                {lines.length === 0 ? <p className="muted-block">Nothing added yet.</p> : null}
-                <ul className="ly-ticket-lines">
-                  {lines.map((service) => (
-                    <li key={service.id}>
+          {lines.length === 0 ? <p className="muted-block">Nothing added yet.</p> : null}
+          <ul className="ly-ticket-lines">
+            {lines.map((service) => (
+              <li key={service.id}>
                       <span>
                         {cart[service.id]} × {service.name}
                       </span>
-                      <b>{money(Number(service.price) * (cart[service.id] ?? 0))}</b>
-                    </li>
-                  ))}
-                </ul>
-                <div className="field">
-                  <label htmlFor="laundry-pos-customer">Customer name</label>
-                  <input
+                <b>{money(Number(service.price) * (cart[service.id] ?? 0))}</b>
+              </li>
+            ))}
+          </ul>
+          <div className="field">
+            <label htmlFor="laundry-pos-customer">Customer name</label>
+            <input
                     id="laundry-pos-customer"
                     value={customer}
                     onChange={(event) => setCustomer(event.target.value)}
                     placeholder="Walk-in name"
                   />
-                </div>
-                <div className="ly-pay" role="group" aria-label="Payment">
+          </div>
+          <div className="ly-pay" role="group" aria-label="Payment">
                   <button type="button" className={payment === 'cash' ? 'is-on' : ''} onClick={() => setPayment('cash')}>
                     Cash
                   </button>
                   <button type="button" className={payment === 'gcash' ? 'is-on' : ''} onClick={() => setPayment('gcash')}>
                     GCash
                   </button>
-                </div>
+          </div>
                 {payment === 'cash' ? (
                   <>
                     <div className="field">
                       <label htmlFor="laundry-pos-cash">Cash received</label>
                       <input
                         id="laundry-pos-cash"
-                        type="number"
-                        min={0}
+              type="number"
+              min={0}
                         step="0.01"
                         inputMode="decimal"
                         placeholder="0.00"
                         value={cashReceived}
                         onChange={(event) => setCashReceived(event.target.value)}
-                      />
-                    </div>
+            />
+          </div>
                     <div className="ly-change-box">
                       <span>Change</span>
                       <strong>{money(changeDue)}</strong>
@@ -1219,24 +1219,24 @@ export function LaundryPosPage() {
                   <strong>{money(total)}</strong>
                 </p>
                 <button type="button" className="btn btn-primary ly-pos-save" disabled={busy || lines.length === 0} onClick={() => void checkout()}>
-                  {busy ? 'Saving…' : 'Save sale'}
-                </button>
-              </aside>
-            </div>
+            {busy ? 'Saving…' : 'Save sale'}
+          </button>
+        </aside>
+      </div>
           ) : (
             <form className="card ly-pos-book-form" onSubmit={(event) => void submitBooking(event)}>
               <h2 className="ly-pos-panel-title">Book pickup / delivery</h2>
               <p className="muted-block">Same fields as the public laundry page — for phone or counter bookings.</p>
               <div className="ly-split">
-                <div className="field">
+        <div className="field">
                   <label htmlFor="ly-book-date">Select date</label>
                   <input id="ly-book-date" type="date" value={bookDate} onChange={(event) => setBookDate(event.target.value)} required />
-                </div>
+        </div>
                 <div className="field">
                   <label htmlFor="ly-book-time">Select time</label>
                   <input id="ly-book-time" type="time" value={bookTime} onChange={(event) => setBookTime(event.target.value)} required />
-                </div>
-              </div>
+        </div>
+      </div>
               <div className="field">
                 <label htmlFor="ly-book-address">Pickup address</label>
                 <input
@@ -1396,7 +1396,7 @@ export function LaundrySalesPage() {
     const periodDate = range === 'date' ? dateInput : undefined;
     const from = ownerRangeStart(range, new Date(), periodDate);
     const to = ownerRangeEnd(range, new Date(), periodDate);
-    const fromIso = from.toISOString();
+      const fromIso = from.toISOString();
     const toIso = to.toISOString();
     const fromDate = fromIso.slice(0, 10);
     const toDate = toIso.slice(0, 10);
@@ -1536,16 +1536,16 @@ export function LaundryCustomersPage() {
         { name: row.display_name, phone: row.phone ?? '', address: row.address ?? '' },
       ])
     );
-    const map = new Map<string, CustomerRow>();
-    const touch = (name: string, when: string, contact = '', address = '') => {
-      const clean = name.trim();
-      if (!clean) return;
+      const map = new Map<string, CustomerRow>();
+      const touch = (name: string, when: string, contact = '', address = '') => {
+        const clean = name.trim();
+        if (!clean) return;
       const key = normalizeCustomerName(clean);
       if (hidden.has(key)) return;
       const saved = savedByKey.get(key);
       const displayName = saved?.name?.trim() || clean;
-      const current = map.get(key);
-      if (!current) {
+        const current = map.get(key);
+        if (!current) {
         map.set(key, {
           key,
           name: displayName,
@@ -1554,13 +1554,13 @@ export function LaundryCustomersPage() {
           visits: 1,
           lastSeen: when,
         });
-        return;
-      }
-      current.visits += 1;
-      if (!current.contact && contact) current.contact = contact;
-      if (!current.address && address) current.address = address;
-      if (new Date(when).getTime() > new Date(current.lastSeen).getTime()) current.lastSeen = when;
-    };
+          return;
+        }
+        current.visits += 1;
+        if (!current.contact && contact) current.contact = contact;
+        if (!current.address && address) current.address = address;
+        if (new Date(when).getTime() > new Date(current.lastSeen).getTime()) current.lastSeen = when;
+      };
     for (const [savedKey, saved] of savedByKey.entries()) {
       if (hidden.has(savedKey)) continue;
       if (!map.has(savedKey)) {
@@ -1574,9 +1574,9 @@ export function LaundryCustomersPage() {
         });
       }
     }
-    for (const row of bookingRes.data ?? []) touch(row.customer_name, row.created_at, row.contact_number ?? '', row.address ?? '');
-    for (const row of saleRes.data ?? []) touch(row.customer_name ?? '', row.created_at);
-    setPeople([...map.values()].sort((a, b) => a.name.localeCompare(b.name)));
+      for (const row of bookingRes.data ?? []) touch(row.customer_name, row.created_at, row.contact_number ?? '', row.address ?? '');
+      for (const row of saleRes.data ?? []) touch(row.customer_name ?? '', row.created_at);
+      setPeople([...map.values()].sort((a, b) => a.name.localeCompare(b.name)));
   }, [businessId]);
 
   useEffect(() => {
@@ -1679,7 +1679,7 @@ export function LaundryCustomersPage() {
             ))}
           </ul>
         ) : null}
-      </div>
+        </div>
 
       {viewFor ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setViewFor(null)}>
@@ -1698,7 +1698,7 @@ export function LaundryCustomersPage() {
               <div>
                 <dt>Contact</dt>
                 <dd>{viewFor.contact || '—'}</dd>
-              </div>
+      </div>
               <div>
                 <dt>Address</dt>
                 <dd>{viewFor.address || '—'}</dd>

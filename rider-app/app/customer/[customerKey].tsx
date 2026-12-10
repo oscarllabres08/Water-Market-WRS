@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 
+import { canManageCustomerList } from '../../lib/customerListAccess';
 import { openPhoneDialer } from '../../lib/phoneCall';
 import { supabase } from '../../lib/supabase';
 import { uniqueRealtimeChannelName } from '../../lib/supabaseRealtime';
@@ -11,6 +12,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { Button } from '../../ui/components/Button';
 import { theme } from '../../ui/theme';
 import { ConfirmActionModal } from '../../ui/components/ConfirmActionModal';
@@ -37,7 +39,8 @@ type OutstandingConfirmConfig = {
 
 export default function CustomerDetailsScreen() {
   const router = useRouter();
-  const { businessId } = useAuth();
+  const { businessId, user, isStoreOwner } = useAuth();
+  const canRemoveCustomer = canManageCustomerList(user, isStoreOwner);
   const params = useLocalSearchParams<{
     customerKey: string;
     name?: string;
@@ -320,7 +323,7 @@ export default function CustomerDetailsScreen() {
   }
 
   async function confirmHideCustomerFromList() {
-    if (!sellerId || !customerId) return;
+    if (!canRemoveCustomer || !sellerId || !customerId) return;
     setRemovingFromList(true);
     try {
       if (isWalkIn) {
@@ -434,7 +437,7 @@ export default function CustomerDetailsScreen() {
               Customer details
             </Text>
             {loading ? <Text variant="muted" style={{ marginTop: 8 }}>Loading…</Text> : null}
-            {error ? <Text weight="bold" style={{ marginTop: 8, color: theme.colors.danger }}>{error}</Text> : null}
+            {error ? <InlineAlert message={error} style={{ marginTop: 8 }} /> : null}
             <View style={{ marginTop: 12, gap: 10 }}>
               <InfoRow icon="person-outline" label="Full Name" value={name} />
               <InfoRow icon="call-outline" label="Phone Number" value={phone || '—'} />
@@ -564,6 +567,7 @@ export default function CustomerDetailsScreen() {
                   Open in Google Maps
                 </Text>
               </Button>
+              {canRemoveCustomer ? (
               <Button
                 variant="danger"
                 onPress={() => setRemoveFromListModalOpen(true)}
@@ -574,6 +578,7 @@ export default function CustomerDetailsScreen() {
                   Remove from customer list
                 </Text>
               </Button>
+              ) : null}
             </View>
           </Card>
         </Animated.View>

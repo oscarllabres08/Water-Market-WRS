@@ -6,6 +6,7 @@ import { SettingsSection } from '../components/SettingsSection';
 import { ModulePageHeader } from '../components/ModulePageHeader';
 import { useAuth } from '../auth/AuthProvider';
 import { useNotifications } from '../notifications/NotificationsProvider';
+import { lookupStreetAddress } from '../lib/readCurrentPlace';
 import { supabase } from '../lib/supabase';
 
 function SettingsToggle({
@@ -184,25 +185,13 @@ export function SettingsPage() {
       const position = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, {
           enableHighAccuracy: true,
-          timeout: 12000,
-          maximumAge: 15000,
+          timeout: 20000,
+          maximumAge: 0,
         });
       });
       const latitude = position.coords.latitude;
       const longitude = position.coords.longitude;
-      let address = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-      try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&addressdetails=1`,
-          { headers: { Accept: 'application/json', 'Accept-Language': 'en' } }
-        );
-        if (response.ok) {
-          const data = (await response.json()) as { display_name?: string };
-          if (data.display_name) address = data.display_name;
-        }
-      } catch {
-        // Coordinates are still saved when the street name cannot be looked up.
-      }
+      const address = await lookupStreetAddress(latitude, longitude);
       const { error } = await supabase
         .from('profiles')
         .update({ latitude, longitude, store_address: address })

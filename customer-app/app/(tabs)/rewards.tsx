@@ -12,6 +12,9 @@ import { Card } from '../../ui/components/Card';
 import { GradientCard } from '../../ui/components/GradientCard';
 import { Text } from '../../ui/components/Text';
 import { Button } from '../../ui/components/Button';
+import { EmptyState } from '../../ui/components/EmptyState';
+import { InlineAlert } from '../../ui/components/InlineAlert';
+import { PageHeader, SectionLabel } from '../../ui/components/PageHeader';
 import { theme } from '../../ui/theme';
 
 const PRIMARY = theme.colors.primary;
@@ -138,16 +141,14 @@ export default function RewardsTabScreen() {
   if (!user) {
     return (
       <Screen style={{ padding: theme.spacing.md }} enter>
-        <Text variant="title" weight="extrabold">
-          Vouchers & Redeem
-        </Text>
+        <PageHeader title="Vouchers" subtitle="Earn points, redeem free refills." />
         <Card style={{ marginTop: theme.spacing.md }}>
-          <Text variant="muted">
-            Login to earn points on eligible products from online deliveries, then redeem vouchers for a free refill at the store.
-          </Text>
-          <View style={{ marginTop: 14 }}>
-            <Button title="Login / Register" onPress={() => router.push('/(auth)/sign-in')} />
-          </View>
+          <EmptyState
+            icon="ticket-outline"
+            title="Log in to earn rewards"
+            message="Earn points on eligible products from online deliveries, then redeem vouchers for a free refill at the store."
+            action={<Button title="Log in / Register" onPress={() => router.push('/(auth)/sign-in')} style={{ alignSelf: 'stretch' }} />}
+          />
         </Card>
       </Screen>
     );
@@ -218,33 +219,42 @@ export default function RewardsTabScreen() {
             }}
           />
         }
-        contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: theme.spacing.xl * 2 }}
+        contentContainerStyle={{ padding: theme.spacing.md, paddingTop: 8, paddingBottom: theme.spacing.xl * 2 }}
       >
-        <Text variant="title" weight="extrabold">
-          Vouchers & Redeem
-        </Text>
-        <Text variant="muted" weight="semibold" style={{ marginTop: 6 }}>
-          Online deliveries only • Utang orders don't earn • Points only on products the store marks for loyalty (1 delivered unit = 1 point)
-        </Text>
+        <PageHeader title="Vouchers" subtitle="Earn points on deliveries, redeem free refills." />
 
-        {err ? (
-          <Card style={{ marginTop: 12, borderColor: theme.colors.danger }}>
-            <Text weight="bold" style={{ color: theme.colors.danger }}>
-              {err}
-            </Text>
-          </Card>
-        ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+          {['Online deliveries only', "Utang doesn't earn", '1 unit = 1 point'].map((rule) => (
+            <View
+              key={rule}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+                backgroundColor: theme.colors.card,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+              }}
+            >
+              <Text variant="caption" weight="semibold" style={{ color: theme.colors.muted }}>
+                {rule}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        {err ? <InlineAlert message={err} style={{ marginTop: 12 }} /> : null}
 
         {!loading && !loyaltyProgramActive ? (
-          <Card style={{ marginTop: 12, borderColor: theme.colors.warning, backgroundColor: 'rgba(245,158,11,0.08)' }}>
-            <Text weight="extrabold">Loyalty promo is paused</Text>
-            <Text variant="muted" style={{ marginTop: 6 }}>
-              The store is not awarding new points or redemptions right now. Your balance is saved — check back later.
-            </Text>
-          </Card>
+          <InlineAlert
+            tone="warning"
+            title="Loyalty promo is paused"
+            message="The store is not awarding new points or redemptions right now. Your balance is saved — check back later."
+            style={{ marginTop: 12 }}
+          />
         ) : null}
 
-        <GradientCard style={{ marginTop: 18 }}>
+        <GradientCard style={{ marginTop: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Text variant="muted" weight="bold" style={{ color: 'rgba(255,255,255,0.82)', fontSize: 12 }}>
@@ -320,18 +330,18 @@ export default function RewardsTabScreen() {
           ) : null}
         </GradientCard>
 
-        <Text variant="h2" weight="extrabold" style={{ marginTop: 28 }}>
-          My vouchers
-        </Text>
-        <Text variant="muted" weight="semibold" style={{ marginTop: 4, marginBottom: 12 }}>
-          Active vouchers expire 3 days after you redeem points. Used codes stay listed for reference.
+        <SectionLabel style={{ marginTop: 24 }}>My vouchers</SectionLabel>
+        <Text variant="muted" style={{ marginBottom: 12, paddingHorizontal: 4 }}>
+          Active vouchers expire 3 days after you redeem. Used codes stay listed for reference.
         </Text>
 
         {vouchers.length === 0 && !loading ? (
           <Card>
-            <Text variant="muted">
-              No vouchers yet — when your delivered order includes loyalty-eligible products (and not utang), you earn points.
-            </Text>
+            <EmptyState
+              icon="ticket-outline"
+              title="No vouchers yet"
+              message="When a delivered order includes loyalty-eligible products (not utang), you earn points toward a free refill."
+            />
           </Card>
         ) : (
           <View style={{ gap: 10 }}>
@@ -339,32 +349,48 @@ export default function RewardsTabScreen() {
               const expired =
                 v.status === 'expired' || (v.status === 'active' && new Date(v.expires_at).getTime() < Date.now());
               const used = v.status === 'used';
-              const label = used ? 'Used' : expired ? 'Expired' : 'Ready';
-              const tint = used ? theme.colors.muted : expired ? theme.colors.danger : theme.colors.success;
+              const label = used ? 'Used' : expired ? 'Expired' : 'Ready to use';
+              const ink = used ? theme.colors.muted : expired ? theme.colors.danger : theme.colors.successInk;
+              const inkBg = used ? theme.colors.surfaceMuted : expired ? theme.colors.dangerSoft : theme.colors.successSoft;
+              const live = !used && !expired;
               return (
-                <Card key={v.id}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                    <Text weight="extrabold" style={{ fontSize: 17, letterSpacing: 0.5, flex: 1 }}>
-                      {v.code}
-                    </Text>
-                    <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: SOFT }}>
-                      <Text weight="extrabold" style={{ fontSize: 11, color: tint }}>
-                        {label}
-                      </Text>
-                    </View>
+                <View
+                  key={v.id}
+                  style={{
+                    flexDirection: 'row',
+                    borderRadius: theme.radius.xl,
+                    backgroundColor: theme.colors.card,
+                    borderWidth: 1,
+                    borderColor: live ? 'rgba(47,184,74,0.35)' : theme.colors.border,
+                    overflow: 'hidden',
+                    opacity: live ? 1 : 0.8,
+                    ...theme.shadow.card,
+                  }}
+                >
+                  <View style={{ width: 64, alignItems: 'center', justifyContent: 'center', backgroundColor: inkBg }}>
+                    <Ionicons name={used ? 'checkmark-done' : expired ? 'time-outline' : 'gift'} size={24} color={ink} />
                   </View>
-                  <Text variant="muted" style={{ marginTop: 8, fontSize: 12 }}>
-                    Issued {formatWhen(v.issued_at)}
-                  </Text>
-                  <Text variant="muted" style={{ fontSize: 12 }}>
-                    Expires {formatWhen(v.expires_at)}
-                  </Text>
-                  {v.used_at ? (
-                    <Text variant="muted" style={{ fontSize: 12 }}>
-                      Verified at store {formatWhen(v.used_at)}
+                  <View style={{ width: 1, backgroundColor: theme.colors.border }} />
+                  <View style={{ flex: 1, padding: 14, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text weight="extrabold" style={{ fontSize: 17, letterSpacing: 1, flex: 1, color: live ? theme.colors.navyDeep : theme.colors.muted }}>
+                        {v.code}
+                      </Text>
+                      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: inkBg }}>
+                        <Text variant="caption" weight="bold" style={{ color: ink }}>
+                          {label}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text variant="caption" style={{ marginTop: 4 }}>
+                      Issued {formatWhen(v.issued_at)}
                     </Text>
-                  ) : null}
-                </Card>
+                    <Text variant="caption" style={{ color: live ? theme.colors.warningInk : theme.colors.subtle }}>
+                      Expires {formatWhen(v.expires_at)}
+                    </Text>
+                    {v.used_at ? <Text variant="caption">Verified at store {formatWhen(v.used_at)}</Text> : null}
+                  </View>
+                </View>
               );
             })}
           </View>

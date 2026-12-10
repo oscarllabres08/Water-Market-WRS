@@ -5,8 +5,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { parseAuthCredentials, sanitizeAuthEmail, sanitizeAuthPassword } from '../../lib/authInputSecurity';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
-import { AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
+import { AuthFooterLink, AuthScreenLayout } from '../../ui/components/AuthScreenLayout';
 import { Card } from '../../ui/components/Card';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { Text } from '../../ui/components/Text';
 import { TextField } from '../../ui/components/TextField';
 import { Button } from '../../ui/components/Button';
@@ -62,24 +63,16 @@ export default function SignInScreen() {
       title="Rider login"
       subtitle="Sign in with the account approved by the store admin."
       footer={
-        <Pressable onPress={() => router.push('/(auth)/sign-up')} style={{ alignItems: 'center', paddingVertical: 10 }}>
-          <Text weight="bold" style={{ color: theme.colors.primary }}>
-            Registration
-          </Text>
-        </Pressable>
+        <AuthFooterLink prompt="New rider?" action="Register here" onPress={() => router.push('/(auth)/sign-up')} />
       }
     >
       {gateMessage || routeNotice ? (
-        <Card>
-          <Text weight="bold" style={{ color: theme.colors.primaryDark }}>
-            Notice
-          </Text>
-          <Text style={{ marginTop: 8, lineHeight: 20 }}>{gateMessage ?? routeNotice}</Text>
-        </Card>
+        <InlineAlert tone="info" title="Notice" message={(gateMessage ?? routeNotice) as string} />
       ) : null}
-      <View style={{ gap: theme.spacing.sm }}>
+      <View style={{ gap: 14 }}>
           <TextField
             label="Email"
+            icon="mail-outline"
             value={email}
             onChangeText={(t) => setEmail(sanitizeAuthEmail(t))}
             placeholder="you@example.com"

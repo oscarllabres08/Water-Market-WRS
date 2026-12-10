@@ -24,6 +24,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { theme } from '../../ui/theme';
 import { useViewedOrders } from '../../lib/useViewedOrders';
 import { SellerOrdersSkeleton } from '../../ui/components/Skeleton';
@@ -340,7 +341,7 @@ export default function OrdersScreen() {
             ) : null}
           </View>
           {loading ? <SellerOrdersSkeleton /> : null}
-          {error ? <Text style={{ color: theme.colors.danger }}>{error}</Text> : null}
+          {error ? <InlineAlert message={error} /> : null}
         </Animated.View>
 
         {!loading ? (

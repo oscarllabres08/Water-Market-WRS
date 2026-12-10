@@ -6,6 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { Screen } from '../../../ui/components/Screen';
 import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
 import { TextField } from '../../../ui/components/TextField';
 import { Button } from '../../../ui/components/Button';
 import { theme } from '../../../ui/theme';
@@ -134,11 +135,7 @@ export default function VoucherVerifyScreen() {
         ) : null}
 
         {result.state === 'error' ? (
-          <Card style={{ marginTop: 14, borderColor: theme.colors.danger }}>
-            <Text weight="bold" style={{ color: theme.colors.danger }}>
-              {result.message}
-            </Text>
-          </Card>
+          <InlineAlert message={result.message} style={{ marginTop: 14 }} />
         ) : null}
       </ScrollView>
     </Screen>

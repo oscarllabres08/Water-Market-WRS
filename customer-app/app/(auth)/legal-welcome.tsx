@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { LEGAL_LAST_UPDATED, LEGAL_WELCOME_SUMMARY } from '../../lib/legalContent';
 import { setLegalOnboardingAccepted } from '../../lib/legalOnboarding';
@@ -9,6 +11,7 @@ import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
 import { Button } from '../../ui/components/Button';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { LegalAcceptanceRow } from '../../ui/components/LegalAcceptanceRow';
 import { theme } from '../../ui/theme';
 
@@ -44,79 +47,107 @@ export default function LegalWelcomeScreen() {
         bounces={false}
         alwaysBounceVertical={false}
         overScrollMode="never"
-        contentContainerStyle={{
-          padding: theme.spacing.md,
-          paddingBottom: theme.spacing.xl,
-        }}
+        contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: theme.spacing.xl, gap: 14 }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ alignItems: 'center', marginBottom: theme.spacing.sm }}>
-          <Image
-            source={authLogo}
-            style={{ width: 200, height: 200 }}
-            resizeMode="contain"
-            accessibilityLabel="WaterMarket"
-            accessibilityIgnoresInvertColors
-          />
-        </View>
-
-        <Text variant="title" weight="extrabold" style={{ textAlign: 'center' }}>
-          Welcome to WaterMarket
-        </Text>
-        <Text variant="muted" style={{ marginTop: 6, textAlign: 'center', lineHeight: 20 }}>
-          Before you sign in, please review how we handle your information.
-        </Text>
-
-        <Card style={{ marginTop: theme.spacing.md }}>
-          <Text weight="extrabold" style={{ fontSize: 15, color: theme.colors.primaryDark }}>
-            Your privacy matters
+        <Animated.View entering={FadeInDown.duration(380)} style={{ alignItems: 'center', paddingTop: 12 }}>
+          <View
+            style={{
+              width: 132,
+              height: 132,
+              borderRadius: 66,
+              backgroundColor: '#FFFFFF',
+              alignItems: 'center',
+              justifyContent: 'center',
+              ...theme.shadow.card,
+            }}
+          >
+            <Image
+              source={authLogo}
+              style={{ width: 110, height: 110 }}
+              resizeMode="contain"
+              accessibilityLabel="WaterMarket"
+              accessibilityIgnoresInvertColors
+            />
+          </View>
+          <Text variant="display" style={{ textAlign: 'center', marginTop: 18 }}>
+            Welcome to WaterMarket
           </Text>
-          <Text variant="muted" style={{ marginTop: 4, fontSize: 12 }}>
-            Last updated: {LEGAL_LAST_UPDATED}
+          <Text variant="muted" style={{ marginTop: 6, textAlign: 'center', fontSize: 14, lineHeight: 21, maxWidth: 320 }}>
+            Clean water and ice, delivered. Before you start, here's how we handle your information.
           </Text>
+        </Animated.View>
 
-          <View style={{ marginTop: 14, gap: 12 }}>
-            {LEGAL_WELCOME_SUMMARY.map((line) => (
-              <View key={line} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                <Ionicons name="checkmark-circle" size={18} color={theme.colors.primary} style={{ marginTop: 1 }} />
-                <Text variant="muted" style={{ flex: 1, lineHeight: 20, fontSize: 14 }}>
-                  {line}
+        <Animated.View entering={FadeInDown.duration(420).delay(80)}>
+          <Card style={{ padding: 0, overflow: 'hidden' }}>
+            <LinearGradient
+              colors={[theme.colors.primarySoft, 'rgba(0,183,245,0.04)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: theme.spacing.md }}
+            >
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  backgroundColor: '#FFFFFF',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="shield-checkmark" size={20} color={theme.colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="h2">Your privacy matters</Text>
+                <Text variant="caption" style={{ marginTop: 1 }}>
+                  Last updated: {LEGAL_LAST_UPDATED}
                 </Text>
               </View>
-            ))}
-          </View>
+            </LinearGradient>
 
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-            <Button
-              variant="ghost"
-              title="Read Terms"
-              onPress={() => router.push('/legal/terms')}
-              style={{ flex: 1, minWidth: 120 }}
-            />
-            <Button
-              variant="ghost"
-              title="Read Privacy"
-              onPress={() => router.push('/legal/privacy')}
-              style={{ flex: 1, minWidth: 120 }}
-            />
-          </View>
-        </Card>
+            <View style={{ padding: theme.spacing.md, gap: 12 }}>
+              {LEGAL_WELCOME_SUMMARY.map((line) => (
+                <View key={line} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                  <Ionicons name="checkmark-circle" size={18} color={theme.colors.success} style={{ marginTop: 1 }} />
+                  <Text style={{ flex: 1, lineHeight: 20, fontSize: 14, color: theme.colors.muted }}>{line}</Text>
+                </View>
+              ))}
 
-        <Card style={{ marginTop: theme.spacing.sm }}>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  title="Read Terms"
+                  leadingIcon={<Ionicons name="document-text-outline" size={16} color={theme.colors.primary} />}
+                  onPress={() => router.push('/legal/terms')}
+                  style={{ flex: 1, minWidth: 130 }}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  title="Read Privacy"
+                  leadingIcon={<Ionicons name="lock-closed-outline" size={16} color={theme.colors.primary} />}
+                  onPress={() => router.push('/legal/privacy')}
+                  style={{ flex: 1, minWidth: 130 }}
+                />
+              </View>
+            </View>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.duration(420).delay(160)} style={{ gap: 12 }}>
           <LegalAcceptanceRow checked={accepted} onToggle={() => setAccepted((v) => !v)} />
-          {error ? (
-            <Text weight="bold" style={{ color: theme.colors.danger, marginTop: 10 }}>
-              {error}
-            </Text>
-          ) : null}
-          <View style={{ marginTop: 14 }}>
-            <Button
-              title={busy ? 'Please wait…' : 'Continue to login'}
-              disabled={busy}
-              onPress={() => void continueToLogin()}
-            />
-          </View>
-        </Card>
+          {error ? <InlineAlert message={error} /> : null}
+          <Button
+            size="lg"
+            title="Get started"
+            loading={busy}
+            disabled={!accepted}
+            trailingIcon={<Ionicons name="arrow-forward" size={18} color="#FFFFFF" />}
+            onPress={() => void continueToLogin()}
+          />
+        </Animated.View>
       </ScrollView>
     </Screen>
   );

@@ -12,6 +12,7 @@ import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { GradientCard } from '../../ui/components/GradientCard';
 import { Text } from '../../ui/components/Text';
+import { InlineAlert } from '../../ui/components/InlineAlert';
 import { Button } from '../../ui/components/Button';
 import { ChipTabs } from '../../ui/components/ChipTabs';
 import { theme } from '../../ui/theme';
@@ -309,7 +310,7 @@ export default function ProductsScreen() {
             />
 
             {loading ? <SellerProductsSkeleton /> : null}
-            {error ? <Text style={{ color: theme.colors.danger }}>{error}</Text> : null}
+            {error ? <InlineAlert message={error} /> : null}
           </Animated.View>
         }
         renderItem={({ item }) => (

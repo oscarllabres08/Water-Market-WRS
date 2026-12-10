@@ -12,6 +12,7 @@ import { KeyboardAwareScrollView } from '../../../ui/components/KeyboardAwareScr
 import { Screen } from '../../../ui/components/Screen';
 import { Card } from '../../../ui/components/Card';
 import { Text } from '../../../ui/components/Text';
+import { InlineAlert } from '../../../ui/components/InlineAlert';
 import { theme } from '../../../ui/theme';
 
 type DeliveryRecord = {
@@ -218,9 +219,7 @@ export default function DeliveryHistoryScreen() {
         </Text>
 
         {error ? (
-          <Text style={{ marginTop: 10, color: theme.colors.danger }} weight="semibold">
-            {error}
-          </Text>
+          <InlineAlert message={error} style={{ marginTop: 10 }} />
         ) : null}
 
         {loading ? (
