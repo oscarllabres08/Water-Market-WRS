@@ -20,14 +20,12 @@ export function parseContainerIds(notes: string | null | undefined): string[] {
   return out;
 }
 
-/** Display list for UI when notes are missing but count is known. */
+/** One label per borrowed container. Containers without a saved code use #1, #2, … */
 export function containerLabelsForCustomer(notes: string | null | undefined, outstanding: number): string[] {
-  const parsed = parseContainerIds(notes);
-  if (parsed.length >= outstanding && outstanding > 0) {
-    return parsed.slice(0, outstanding);
-  }
-  if (parsed.length > 0) return parsed;
-  return Array.from({ length: Math.max(0, outstanding) }, (_, i) => `#${i + 1}`);
+  if (outstanding < 1) return [];
+  const parsed = parseContainerIds(notes).slice(0, outstanding);
+  const missing = outstanding - parsed.length;
+  return [...parsed, ...Array.from({ length: missing }, (_, i) => `#${i + 1}`)];
 }
 
 export function joinContainerIds(ids: string[]): string {
@@ -36,30 +34,17 @@ export function joinContainerIds(ids: string[]): string {
 
 function rpcHint(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes('could not choose the best candidate function')) {
-    return '\n\nRun supabase/migrations/0001_wrs_baseline.sql once in the Supabase SQL Editor.';
-  }
   if (
+    m.includes('could not choose the best candidate function') ||
     m.includes('could not find') ||
     m.includes('schema cache') ||
     m.includes('42883') ||
     m.includes('404') ||
     m.includes('pgrst202')
   ) {
-    return '\n\nRun supabase/migrations/0001_wrs_baseline.sql once in the Supabase SQL Editor.';
+    return '\n\nRun supabase/migrations/0024_container_lend_return.sql once in the Supabase SQL Editor, then try again.';
   }
   return '';
-}
-
-function isRpcNotFound(message: string): boolean {
-  const m = message.toLowerCase();
-  return (
-    m.includes('could not find') ||
-    m.includes('schema cache') ||
-    m.includes('42883') ||
-    m.includes('404') ||
-    m.includes('pgrst202')
-  );
 }
 
 function parseRpcPayload(raw: unknown): { ok?: boolean; message?: string; outstanding_remaining?: number } | null {
@@ -75,46 +60,75 @@ function parseRpcPayload(raw: unknown): { ok?: boolean; message?: string; outsta
   return null;
 }
 
+function walkInName(customerId: string, fallbackName?: string): string {
+  if (fallbackName?.trim()) return fallbackName.trim();
+  if (!customerId.startsWith('walkin-')) return '';
+  try {
+    return decodeURIComponent(customerId.slice('walkin-'.length)).trim();
+  } catch {
+    return customerId.slice('walkin-'.length).trim();
+  }
+}
+
+function codesForQuantity(raw: string | null, quantity: number): string | null {
+  const codes = parseContainerIds(raw).filter((code) => !code.startsWith('#'));
+  if (codes.length < 1) return null;
+  if (codes.length >= quantity) return joinContainerIds(codes.slice(0, quantity));
+  return null;
+}
+
 export async function recordContainerReturn(
   supabase: SupabaseClient,
   params: {
     customerId: string;
+    customerName?: string;
     quantity: number;
     containerNumbers?: string | null;
   }
 ): Promise<ContainerReturnResult> {
-  const baseArgs = {
+  const quantity = params.quantity;
+  if (!Number.isFinite(quantity) || quantity < 1) {
+    return { ok: false, message: 'Return at least 1 container.' };
+  }
+  const nums = codesForQuantity(params.containerNumbers?.trim() ? params.containerNumbers.trim() : null, quantity);
+
+  if (params.customerId.startsWith('walkin-')) {
+    const name = walkInName(params.customerId, params.customerName);
+    if (!name) return { ok: false, message: 'Customer name is required to record this return.' };
+    const { data: raw, error } = await supabase.rpc('seller_record_pos_container_return', {
+      p_customer_name: name,
+      p_quantity: quantity,
+      p_container_numbers: nums,
+    });
+    if (error) return { ok: false, message: error.message + rpcHint(error.message) };
+    const res = parseRpcPayload(raw);
+    if (res?.ok === false) return { ok: false, message: res.message ?? 'Could not record return.' };
+    return { ok: true, outstandingRemaining: res?.outstanding_remaining };
+  }
+
+  const { data: raw, error } = await supabase.rpc('seller_record_container_return', {
     p_customer_id: params.customerId,
-    p_quantity: params.quantity,
-    p_order_id: null as null,
-  };
-
-  const nums = params.containerNumbers?.trim() ? params.containerNumbers.trim() : null;
-
-  async function call(withNumbers: boolean) {
-    const rpcArgs = {
-      ...baseArgs,
-      p_container_numbers: withNumbers && nums ? nums : null,
-    };
-    return supabase.rpc('seller_record_container_return', rpcArgs);
-  }
-
-  let { data: raw, error } = await call(!!nums);
-
-  if (error && isRpcNotFound(error.message)) {
-    const retry = await call(false);
-    raw = retry.data;
-    error = retry.error;
-  }
-
-  if (error) {
-    return { ok: false, message: error.message + rpcHint(error.message) };
-  }
-
+    p_quantity: quantity,
+    p_order_id: null,
+    p_container_numbers: nums,
+  });
+  if (error) return { ok: false, message: error.message + rpcHint(error.message) };
   const res = parseRpcPayload(raw);
   if (res?.ok === false) {
-    return { ok: false, message: res.message ?? 'Could not record return.' };
+    const message = res.message ?? 'Could not record return.';
+    const name = params.customerName?.trim();
+    if (name && /no borrowed|not found on this customer|no orders found/i.test(message)) {
+      const other = await supabase.rpc('seller_record_pos_container_return', {
+        p_customer_name: name,
+        p_quantity: quantity,
+        p_container_numbers: nums,
+      });
+      if (other.error) return { ok: false, message: other.error.message + rpcHint(other.error.message) };
+      const otherRes = parseRpcPayload(other.data);
+      if (otherRes?.ok === false) return { ok: false, message: otherRes.message ?? message };
+      return { ok: true, outstandingRemaining: otherRes?.outstanding_remaining };
+    }
+    return { ok: false, message };
   }
-
   return { ok: true, outstandingRemaining: res?.outstanding_remaining };
 }

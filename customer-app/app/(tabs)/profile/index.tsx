@@ -609,6 +609,14 @@ export default function ProfileIndexScreen() {
 
             <SectionLabel style={{ marginTop: theme.spacing.lg }}>Support</SectionLabel>
             <ListGroup>
+              <ListRow
+                title="Chat support"
+                subtitle="Message the station"
+                icon="chatbubbles-outline"
+                tint={theme.colors.primary}
+                tintBg={theme.colors.primarySoft}
+                onPress={() => router.push('/(tabs)/profile/support')}
+              />
               <ListRow title="Help Center" icon="help-circle-outline" onPress={() => router.push('/(tabs)/profile/help')} />
               <ListRow title="Terms & Conditions" icon="document-text-outline" onPress={() => router.push('/legal/terms')} />
               <ListRow title="Privacy Policy" icon="shield-checkmark-outline" onPress={() => router.push('/legal/privacy')} />

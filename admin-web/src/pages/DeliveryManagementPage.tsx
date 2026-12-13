@@ -35,6 +35,7 @@ type DeliveryRow = {
   address: string;
   landmark: string;
   notes: string;
+  cancelReason: string;
   latitude: number | null;
   longitude: number | null;
   placedAt: string | null;
@@ -169,7 +170,7 @@ export function DeliveryManagementPage() {
     const [ordersRes, laundryRes, jobsRes, staffRes, ownerRes, posRes] = await Promise.all([
       supabase
         .from('orders')
-        .select('id,customer_name,contact_number,delivery_address,landmark,notes,latitude,longitude,status,order_source,created_at,order_items(product_name,quantity,unit_price,products(category,image_url))')
+        .select('id,customer_name,contact_number,delivery_address,landmark,notes,cancel_reason,latitude,longitude,status,order_source,created_at,order_items(product_name,quantity,unit_price,products(category,image_url))')
         .eq('seller_id', businessId)
         .order('created_at', { ascending: false })
         .limit(300),
@@ -223,6 +224,7 @@ export function DeliveryManagementPage() {
       delivery_address: string;
       landmark: string | null;
       notes: string | null;
+      cancel_reason?: string | null;
       latitude?: number | null;
       longitude?: number | null;
       status: string;
@@ -246,6 +248,7 @@ export function DeliveryManagementPage() {
           address: order.delivery_address ?? '',
           landmark: order.landmark ?? '',
           notes: order.notes ?? '',
+          cancelReason: order.cancel_reason?.trim() || '',
           latitude: typeof order.latitude === 'number' ? order.latitude : null,
           longitude: typeof order.longitude === 'number' ? order.longitude : null,
           placedAt: order.created_at ?? null,
@@ -284,6 +287,7 @@ export function DeliveryManagementPage() {
             address: booking.address ?? '',
             landmark: '',
             notes: booking.notes ?? '',
+            cancelReason: '',
             latitude: typeof booking.latitude === 'number' ? booking.latitude : null,
             longitude: typeof booking.longitude === 'number' ? booking.longitude : null,
             placedAt: booking.created_at ?? null,
@@ -320,6 +324,7 @@ export function DeliveryManagementPage() {
               address: sale.delivery_address ?? '',
               landmark: sale.delivery_landmark ?? '',
               notes: '',
+              cancelReason: '',
               latitude: null,
               longitude: null,
               placedAt: sale.created_at ?? null,
@@ -539,7 +544,28 @@ export function DeliveryManagementPage() {
           </div>
         ) : null}
       </div>
-      {detail ? <DeliveryDetailModal row={detail} riders={riders} origin={storeOrigin} onClose={() => setDetailKey(null)} /> : null}
+      {detail ? (
+        <DeliveryDetailModal
+          row={detail}
+          riders={riders}
+          origin={storeOrigin}
+          onClose={() => setDetailKey(null)}
+          onCancelled={(reason) => {
+            setRows((current) =>
+              current.map((entry) =>
+                entry.key === detail.key
+                  ? {
+                      ...entry,
+                      sourceStatus: 'cancelled',
+                      cancelReason: reason,
+                      job: entry.job ? { ...entry.job, status: 'cancelled' } : entry.job,
+                    }
+                  : entry
+              )
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -549,11 +575,13 @@ function DeliveryDetailModal({
   riders,
   origin,
   onClose,
+  onCancelled,
 }: {
   row: DeliveryRow;
   riders: Rider[];
   origin: string;
   onClose: () => void;
+  onCancelled: (reason: string) => void;
 }) {
   const status = shownStatus(row);
   const riderName = riders.find((item) => item.user_id === row.job?.rider_id)?.display_name || 'Unassigned';
@@ -561,8 +589,42 @@ function DeliveryDetailModal({
   const route = mapUrl(row, origin);
   const priced = row.items.some((item) => item.unitPrice != null);
   const total = row.items.reduce((sum, item) => sum + (item.unitPrice ?? 0) * item.quantity, 0);
+  const canCancel = row.sourceKind === 'order' && status !== 'cancelled' && status !== 'delivered' && status !== 'completed';
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  async function confirmCancel() {
+    const reason = cancelReason.trim();
+    if (!reason) {
+      setCancelError('Enter why this order is being cancelled.');
+      return;
+    }
+    setCancelBusy(true);
+    setCancelError(null);
+    const { error } = await supabase
+      .from('orders')
+      .update({ status: 'cancelled', cancel_reason: reason })
+      .eq('id', row.sourceId);
+    setCancelBusy(false);
+    if (error) {
+      setCancelError(error.message);
+      return;
+    }
+    setCancelOpen(false);
+    setCancelReason('');
+    onCancelled(reason);
+  }
+
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={() => {
+        if (!cancelBusy) onClose();
+      }}
+    >
       <div
         className="modal-card delivery-detail-modal"
         role="dialog"
@@ -578,6 +640,12 @@ function DeliveryDetailModal({
           <span className={`delivery-state is-${status}`}>{statusLabel(status)}</span>
         </div>
         <dl className="delivery-detail-list">
+          {status === 'cancelled' && row.cancelReason ? (
+            <div>
+              <dt>Cancel reason</dt>
+              <dd className="delivery-cancel-reason">{row.cancelReason}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Customer name</dt>
             <dd>{row.customer}</dd>
@@ -646,6 +714,39 @@ function DeliveryDetailModal({
             </div>
           ) : null}
         </dl>
+        {canCancel ? (
+          <div className="delivery-cancel-box">
+            {cancelOpen ? (
+              <>
+                <label className="field" htmlFor="admin-cancel-reason">
+                  <span>Why is this order being cancelled?</span>
+                  <textarea
+                    id="admin-cancel-reason"
+                    rows={3}
+                    maxLength={240}
+                    value={cancelReason}
+                    placeholder="No rider available, or the item is out of stock"
+                    disabled={cancelBusy}
+                    onChange={(event) => setCancelReason(event.target.value)}
+                  />
+                </label>
+                {cancelError ? <p className="error-text">{cancelError}</p> : null}
+                <div className="delivery-cancel-actions">
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={cancelBusy} onClick={() => { setCancelOpen(false); setCancelError(null); }}>
+                    Back
+                  </button>
+                  <button type="button" className="btn btn-danger btn-sm" disabled={cancelBusy} onClick={() => void confirmCancel()}>
+                    {cancelBusy ? 'Cancelling…' : 'Confirm cancel'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button type="button" className="btn btn-danger delivery-detail-cancel-btn" onClick={() => { setCancelOpen(true); setCancelError(null); }}>
+                Cancel order
+              </button>
+            )}
+          </div>
+        ) : null}
         <div className={`delivery-detail-actions${route ? '' : ' delivery-detail-actions--single'}`}>
           {route ? (
             <a className="btn btn-primary btn-water delivery-detail-map-btn" href={route} target="_blank" rel="noreferrer">

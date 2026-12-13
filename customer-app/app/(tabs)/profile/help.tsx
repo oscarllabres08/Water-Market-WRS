@@ -7,9 +7,12 @@ import { ListGroup, ListRow } from '../../../ui/components/ListGroup';
 import { SectionLabel } from '../../../ui/components/PageHeader';
 import { theme } from '../../../ui/theme';
 
-const SUPPORT_NAME = 'Oscar Jomer Llabres';
-const SUPPORT_EMAIL = 'oscarllabres0@gmail.com';
-const SUPPORT_PHONE = '+63 953 338 9238';
+const STATION_NAME = 'WaterMarket';
+const STATION_EMAIL = 'info@watermarket.ph';
+const STATION_PHONE = '0920-627-1104';
+const STATION_PHONE_HREF = 'tel:09206271104';
+const STATION_ADDRESS = 'Ilang-Ilang Road, Andagao, Kalibo, Aklan';
+const CONTACT_PAGE = 'https://watermarket.ph/contact';
 
 export default function HelpCenterScreen() {
   return (
@@ -32,26 +35,40 @@ export default function HelpCenterScreen() {
             How can we help?
           </Text>
           <Text variant="muted" style={{ marginTop: 4, textAlign: 'center' }}>
-            Reach developer support any time. Tap to call or email.
+            Reach the station any time. Tap to call, email, or open the contact page.
           </Text>
         </View>
 
-        <SectionLabel style={{ marginTop: theme.spacing.md }}>Contact support</SectionLabel>
+        <SectionLabel style={{ marginTop: theme.spacing.md }}>Station</SectionLabel>
         <ListGroup>
-          <ListRow icon="person-outline" title={SUPPORT_NAME} subtitle="Developer" />
-          <ListRow
-            icon="mail-outline"
-            title="Email"
-            subtitle={SUPPORT_EMAIL}
-            onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
-          />
+          <ListRow icon="storefront-outline" title={STATION_NAME} subtitle="Water refilling station" />
           <ListRow
             icon="call-outline"
             title="Call"
-            subtitle={SUPPORT_PHONE}
+            subtitle={STATION_PHONE}
             tint={theme.colors.successInk}
             tintBg={theme.colors.successSoft}
-            onPress={() => void Linking.openURL(`tel:${SUPPORT_PHONE.replace(/\s+/g, '')}`)}
+            onPress={() => void Linking.openURL(STATION_PHONE_HREF)}
+          />
+          <ListRow
+            icon="mail-outline"
+            title="Email"
+            subtitle={STATION_EMAIL}
+            onPress={() => void Linking.openURL(`mailto:${STATION_EMAIL}`)}
+          />
+          <ListRow
+            icon="location-outline"
+            title="Address"
+            subtitle={STATION_ADDRESS}
+            onPress={() =>
+              void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(STATION_ADDRESS)}`)
+            }
+          />
+          <ListRow
+            icon="globe-outline"
+            title="Contact page"
+            subtitle="watermarket.ph/contact"
+            onPress={() => void Linking.openURL(CONTACT_PAGE)}
           />
         </ListGroup>
       </ScrollView>

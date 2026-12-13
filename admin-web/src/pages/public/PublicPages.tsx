@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
+import { SupportChat } from '../../components/public/SupportChat';
 import { customerApkDownloadUrl, riderApkDownloadUrl } from '../../lib/appDownloadUrls';
 import { money, publicWrsAssetUrl } from '../../lib/format';
 import { applyDocumentPreview, previewForPath } from '../../lib/linkPreview';
+import { sendGuestMessage } from '../../lib/supportChat';
 import { supabase } from '../../lib/supabase';
 
 const PHONE = {
@@ -11,8 +14,37 @@ const PHONE = {
   mobileHref: 'tel:09206271104',
 };
 const EMAIL = 'info@watermarket.ph';
-const ADDRESS = 'Ilang-Ilang Road, Andagao, Kalibo, Aklan';
-const MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ADDRESS)}`;
+const FALLBACK_ADDRESS = 'Ilang-Ilang Road, Andagao, Kalibo, Aklan';
+
+type StorePlace = {
+  address: string;
+  mapsUrl: string;
+  mapEmbed: string;
+};
+
+function coordinate(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function storePlace(latitude: number | null, longitude: number | null, storeAddress: string | null): StorePlace {
+  const address = storeAddress?.trim() || FALLBACK_ADDRESS;
+  const pinned = latitude != null && longitude != null;
+  const query = pinned ? `${latitude},${longitude}` : address;
+  const encoded = encodeURIComponent(query);
+  return {
+    address,
+    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encoded}`,
+    mapEmbed: `https://maps.google.com/maps?q=${encoded}&z=17&output=embed`,
+  };
+}
+
+const StorePlaceContext = createContext<StorePlace>(storePlace(null, null, null));
+
+function useStorePlace() {
+  return useContext(StorePlaceContext);
+}
 const HOURS = [
   { key: 'week', days: 'Monday – Saturday', open: 7, close: 19 },
   { key: 'sunday', days: 'Sunday', open: 8, close: 17 },
@@ -359,6 +391,7 @@ function HoursList({ status }: { status: StoreStatus }) {
 }
 
 function ContactRows() {
+  const place = useStorePlace();
   return (
     <ul className="wm-rows" data-stagger>
       <li>
@@ -372,11 +405,11 @@ function ContactRows() {
         </a>
       </li>
       <li>
-        <a href={MAPS_URL} target="_blank" rel="noreferrer">
+        <a href={place.mapsUrl} target="_blank" rel="noreferrer">
           <Glyph name="pin" />
           <span>
             <small>Station</small>
-            <strong>{ADDRESS}</strong>
+            <strong>{place.address}</strong>
           </span>
           <em>Map</em>
         </a>
@@ -438,6 +471,7 @@ function primaryAction(path: string): BarAction | null {
 
 export function PublicLayout() {
   const location = useLocation();
+  const [place, setPlace] = useState(() => storePlace(null, null, null));
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -461,6 +495,57 @@ export function PublicLayout() {
       return next;
     });
   }
+
+  useEffect(() => {
+    let alive = true;
+    type StoreRow = {
+      user_id: string;
+      latitude: number | null;
+      longitude: number | null;
+      store_address: string | null;
+      seller_team_role: string | null;
+      updated_at: string | null;
+    };
+
+    function apply(row: StoreRow | undefined) {
+      if (!alive || !row) return;
+      const latitude = coordinate(row.latitude);
+      const longitude = coordinate(row.longitude);
+      if (latitude == null && longitude == null && !row.store_address?.trim()) return;
+      setPlace(storePlace(latitude, longitude, row.store_address));
+    }
+
+    void (async () => {
+      const { data: rpcData, error: rpcError } = await supabase.rpc('public_store_location');
+      if (!alive) return;
+      if (!rpcError && rpcData && typeof rpcData === 'object') {
+        const row = rpcData as { latitude?: unknown; longitude?: unknown; store_address?: string | null };
+        apply({
+          user_id: '',
+          latitude: coordinate(row.latitude),
+          longitude: coordinate(row.longitude),
+          store_address: row.store_address ?? null,
+          seller_team_role: 'owner',
+          updated_at: null,
+        });
+        return;
+      }
+
+      const { data: sellers } = await supabase
+        .from('profiles')
+        .select('user_id,latitude,longitude,store_address,seller_team_role,updated_at')
+        .eq('role', 'seller')
+        .eq('seller_team_role', 'owner')
+        .order('created_at', { ascending: true })
+        .limit(1);
+      if (!alive || !sellers?.length) return;
+      apply(sellers[0] as StoreRow);
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     setOpen(false);
@@ -547,6 +632,7 @@ export function PublicLayout() {
   }, [location.pathname]);
 
   return (
+    <StorePlaceContext.Provider value={place}>
     <div className={`wm-public${dark ? ' is-dark' : ''}${action ? ' has-bar' : ''}`}>
       <header
         className={`wm-top${open ? ' is-open' : ''}${hidden && !open ? ' is-hidden' : ''}${scrolled ? ' is-scrolled' : ''}`}
@@ -645,8 +731,8 @@ export function PublicLayout() {
         <div>
           <h3>Find us</h3>
           <p>
-            <a href={MAPS_URL} target="_blank" rel="noreferrer">
-              {ADDRESS}
+            <a href={place.mapsUrl} target="_blank" rel="noreferrer">
+              {place.address}
             </a>
           </p>
         </div>
@@ -661,7 +747,7 @@ export function PublicLayout() {
             <Glyph name="phone" />
             <span>Call</span>
           </a>
-          <a href={MAPS_URL} target="_blank" rel="noreferrer" className="wm-bar-icon">
+          <a href={place.mapsUrl} target="_blank" rel="noreferrer" className="wm-bar-icon">
             <Glyph name="pin" />
             <span>Directions</span>
           </a>
@@ -676,7 +762,9 @@ export function PublicLayout() {
           )}
         </div>
       ) : null}
+      <SupportChat lift={!!action} />
     </div>
+    </StorePlaceContext.Provider>
   );
 }
 
@@ -796,155 +884,168 @@ export function AboutPage() {
 
 export function ContactPage() {
   const status = useStoreStatus();
+  const place = useStorePlace();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [topic, setTopic] = useState('');
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    const body = [`Name: ${name}`, `Email: ${email}`, `Phone: ${phone}`, `Topic: ${topic || 'General'}`, '', message].join('\n');
-    window.location.href = `mailto:${EMAIL}?subject=${encodeURIComponent(`WaterMarket: ${topic || 'Message'}`)}&body=${encodeURIComponent(body)}`;
-    setSent(true);
+    setBusy(true);
+    setFormError(null);
+    const body = [topic ? `Topic: ${topic}` : '', message.trim()].filter(Boolean).join('\n\n');
+    try {
+      await sendGuestMessage(body, { name, contact: phone });
+      setSent(true);
+      setMessage('');
+    } catch (error) {
+      const text = error instanceof Error ? error.message : 'Could not send.';
+      setFormError(
+        /support_|schema cache|does not exist/i.test(text) ? 'Messages are not available right now. Call the station instead.' : text
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <main className="wm-page">
-      <section className="wm-intro">
-        <p className="wm-label">Contact</p>
-        <h1>Talk to the station.</h1>
-        <p className="wm-lead">Message us for orders and deliveries, or send a note below.</p>
-      </section>
+    <main className="wm-page wm-contact">
+      <header className="wm-contact-head">
+        <h1>Contact</h1>
+        <p>Call, visit, or send a message. Replies appear in the chat on this site.</p>
+      </header>
 
-      <ul className="wm-tiles" data-stagger data-reveal>
-        <li>
-          <a className="wm-tile is-primary" href={PHONE.mobileHref}>
-            <Glyph name="phone" />
-            <span>Call</span>
-            <strong>{PHONE.mobile}</strong>
-          </a>
-        </li>
-        <li>
-          <a className="wm-tile" href={`sms:${PHONE.mobileHref.replace('tel:', '')}`}>
-            <Glyph name="chat" />
-            <span>Text us</span>
-            <strong>{PHONE.mobile}</strong>
-          </a>
-        </li>
-        <li>
-          <a className="wm-tile" href={`mailto:${EMAIL}`}>
-            <Glyph name="mail" />
-            <span>Email</span>
-            <strong>{EMAIL.replace('@', '@\u200b')}</strong>
-          </a>
-        </li>
-        <li>
-          <a className="wm-tile" href={MAPS_URL} target="_blank" rel="noreferrer">
-            <Glyph name="pin" />
-            <span>Directions</span>
-            <strong>Andagao, Kalibo</strong>
-          </a>
-        </li>
-      </ul>
-
-      <section className="wm-section wm-contact" data-reveal>
-        <div className="wm-visit-hours">
+      <div className="wm-contact-grid">
+        <section className="wm-contact-info" aria-label="Station details">
           <StatusLine status={status} place={false} />
+          <dl className="wm-contact-meta">
+            <div>
+              <dt>Phone</dt>
+              <dd>
+                <a href={PHONE.mobileHref}>{PHONE.mobile}</a>
+                <span>
+                  <a href={PHONE.mobileHref}>Call</a>
+                  <a href={`sms:${PHONE.mobileHref.replace('tel:', '')}`}>Text</a>
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd>
+                <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+              </dd>
+            </div>
+            <div>
+              <dt>Address</dt>
+              <dd>
+                {place.address}
+                <span>
+                  <a href={place.mapsUrl} target="_blank" rel="noreferrer">
+                    Directions
+                  </a>
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <h2>Hours</h2>
           <HoursList status={status} />
-        </div>
+        </section>
+
         <figure className="wm-map">
           <iframe
             title="Map of WaterMarket in Andagao, Kalibo"
-            src={`https://maps.google.com/maps?q=${encodeURIComponent(ADDRESS)}&z=16&output=embed`}
+            src={place.mapEmbed}
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
             allowFullScreen
           />
           <figcaption>
-            <span>{ADDRESS}</span>
-            <a className="wm-link" href={MAPS_URL} target="_blank" rel="noreferrer">
-              Open in Maps <Glyph name="arrow" />
+            <span>{place.address}</span>
+            <a href={place.mapsUrl} target="_blank" rel="noreferrer">
+              Open in Maps
             </a>
           </figcaption>
         </figure>
-      </section>
+      </div>
 
-      <section className="wm-section wm-split" data-reveal>
-        <SectionHead label="Message" title="Send us a note.">
-          This opens your email app with the message filled in.
-        </SectionHead>
-        <form className="wm-form" onSubmit={submit}>
-          {sent ? <p className="wm-done">Your email app should open now. Press send there to reach the station.</p> : null}
-          <div className="wm-form-pair">
+      <div className="wm-contact-split">
+        <section className="wm-contact-form" aria-labelledby="contact-message-title">
+          <h2 id="contact-message-title">Send a message</h2>
+          <p>This is delivered to the station. A reply comes back in the chat.</p>
+          <form className="wm-form" onSubmit={(event) => void submit(event)}>
+            {formError ? <p className="wm-form-error">{formError}</p> : null}
+            <div className="wm-form-pair">
+              <label className="wm-field">
+                <span>Name</span>
+                <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
+              </label>
+              <label className="wm-field">
+                <span>Phone</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  autoComplete="tel"
+                  placeholder="09xx xxx xxxx"
+                  required
+                />
+              </label>
+            </div>
             <label className="wm-field">
-              <span>Name</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
+              <span>Topic</span>
+              <select value={topic} onChange={(event) => setTopic(event.target.value)}>
+                <option value="">General question</option>
+                <option>Water refilling</option>
+                <option>Ice cubes</option>
+                <option>Laundry</option>
+                <option>Delivery</option>
+                <option>Other</option>
+              </select>
             </label>
             <label className="wm-field">
-              <span>Phone</span>
-              <input
-                type="tel"
-                inputMode="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                autoComplete="tel"
-                placeholder="09xx xxx xxxx"
-                required
-              />
+              <span>Message</span>
+              <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={4} required />
             </label>
+            <button className={`wm-btn${busy ? ' is-busy' : ''}`} type="submit" disabled={busy} aria-busy={busy}>
+              {busy ? <span className="wm-spinner" aria-hidden /> : null}
+              {busy ? 'Sending…' : 'Send message'}
+            </button>
+            {sent ? (
+              <p className="wm-done" role="status">
+                Message sent. The station received it and can reply in the chat.
+              </p>
+            ) : null}
+          </form>
+        </section>
+
+        <section className="wm-contact-faq" aria-labelledby="contact-faq-title">
+          <h2 id="contact-faq-title">Questions</h2>
+          <div className="wm-faq">
+            <details>
+              <summary>How do I order water?</summary>
+              <p>
+                Download the customer app from the <Link to="/water-refilling">water page</Link>, or call the station.
+              </p>
+            </details>
+            <details>
+              <summary>How do I order ice or book laundry?</summary>
+              <p>
+                Open <Link to="/ice-cubes">Ice</Link> or <Link to="/laundry">Laundry</Link>, choose what you need, and enter
+                the delivery address.
+              </p>
+            </details>
+            <details>
+              <summary>Where is the station?</summary>
+              <p>{place.address}. Use the map above for directions.</p>
+            </details>
           </div>
-          <label className="wm-field">
-            <span>Email</span>
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
-          </label>
-          <label className="wm-field">
-            <span>Topic</span>
-            <select value={topic} onChange={(event) => setTopic(event.target.value)}>
-              <option value="">General question</option>
-              <option>Water refilling</option>
-              <option>Ice cubes</option>
-              <option>Laundry</option>
-              <option>Delivery</option>
-              <option>Other</option>
-            </select>
-          </label>
-          <label className="wm-field">
-            <span>Message</span>
-            <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={4} required />
-          </label>
-          <button className="wm-btn wm-btn-block" type="submit">
-            Send message
-          </button>
-        </form>
-      </section>
-
-      <section className="wm-section wm-split" data-reveal>
-        <SectionHead label="FAQ" title="Common questions." />
-        <div className="wm-faq" data-stagger>
-          <details open>
-            <summary>How do I order water?</summary>
-            <p>
-              Download the customer app from the <Link to="/water-refilling">Water page</Link>, or order ice and laundry
-              from this site.
-            </p>
-          </details>
-          <details>
-            <summary>How do I order ice or book laundry?</summary>
-            <p>
-              Go to <Link to="/ice-cubes">Ice</Link> or <Link to="/laundry">Laundry</Link>, pick what you need, and fill in where
-              we should bring it.
-            </p>
-          </details>
-          <details>
-            <summary>Where is the station?</summary>
-            <p>
-              {ADDRESS}. Open the map if you need directions.
-            </p>
-          </details>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }
@@ -1012,6 +1113,33 @@ export function WaterRefillingPage() {
   const [downloadTicket, setDownloadTicket] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pinModalRef = useRef<HTMLDivElement>(null);
+  const pinActionsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pinOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const modal = pinModalRef.current;
+    const viewport = window.visualViewport;
+    const place = () => {
+      if (!modal || !viewport) return;
+      modal.style.top = `${viewport.offsetTop}px`;
+      modal.style.height = `${viewport.height}px`;
+    };
+    place();
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
+    return () => {
+      document.body.style.overflow = previous;
+      viewport?.removeEventListener('resize', place);
+      viewport?.removeEventListener('scroll', place);
+      if (modal) {
+        modal.style.top = '';
+        modal.style.height = '';
+      }
+    };
+  }, [pinOpen]);
 
   async function verify(event: FormEvent) {
     event.preventDefault();
@@ -1129,42 +1257,56 @@ export function WaterRefillingPage() {
         </div>
       </section>
 
-      {pinOpen ? (
-        <div className="wm-modal" role="presentation" onClick={() => !busy && setPinOpen(false)}>
-          <form
-            className="wm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="rider-pin-title"
-            onClick={(event) => event.stopPropagation()}
-            onSubmit={(event) => void verify(event)}
-          >
-            <h2 id="rider-pin-title">Unlock the rider app</h2>
-            <p>For WaterMarket riders only. Ask the store owner for the download PIN.</p>
-            <label className="wm-field">
-              <span>Download PIN</span>
-              <input
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={pin}
-                onChange={(event) => setPin(event.target.value)}
-                autoFocus
-                required
-              />
-            </label>
-            {error ? <p className="wm-error">{error}</p> : null}
-            <div className="wm-dialog-actions">
-              <button type="button" className="wm-btn wm-btn-ghost" disabled={busy} onClick={() => setPinOpen(false)}>
-                Cancel
-              </button>
-              <button className="wm-btn" type="submit" disabled={busy}>
-                {busy ? 'Checking…' : 'Unlock'}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+      {pinOpen
+        ? createPortal(
+            <div
+              ref={pinModalRef}
+              className="wm-modal"
+              role="presentation"
+              onClick={() => !busy && setPinOpen(false)}
+            >
+              <form
+                className="wm-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="rider-pin-title"
+                onClick={(event) => event.stopPropagation()}
+                onSubmit={(event) => void verify(event)}
+              >
+                <h2 id="rider-pin-title">Unlock the rider app</h2>
+                <p>For WaterMarket riders only. Ask the store owner for the download PIN.</p>
+                <label className="wm-field">
+                  <span>Download PIN</span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    enterKeyHint="done"
+                    autoComplete="off"
+                    value={pin}
+                    onChange={(event) => setPin(event.target.value)}
+                    onFocus={() => {
+                      window.setTimeout(() => {
+                        pinActionsRef.current?.scrollIntoView({ block: 'nearest' });
+                      }, 280);
+                    }}
+                    autoFocus
+                    required
+                  />
+                </label>
+                {error ? <p className="wm-error">{error}</p> : null}
+                <div ref={pinActionsRef} className="wm-dialog-actions">
+                  <button type="button" className="wm-btn wm-btn-ghost" disabled={busy} onClick={() => setPinOpen(false)}>
+                    Cancel
+                  </button>
+                  <button className="wm-btn" type="submit" disabled={busy}>
+                    {busy ? 'Checking…' : 'Unlock'}
+                  </button>
+                </div>
+              </form>
+            </div>,
+            document.querySelector('.wm-public') ?? document.body
+          )
+        : null}
     </main>
   );
 }

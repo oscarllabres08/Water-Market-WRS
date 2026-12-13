@@ -1,4 +1,4 @@
-export const LEGAL_LAST_UPDATED = 'October 8, 2026';
+export const LEGAL_LAST_UPDATED = 'December 13, 2026';
 export const LEGAL_VERSION = '1.0';
 
 export type LegalSection = {
@@ -58,7 +58,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
   },
   {
     heading: '9. Contact',
-    body: 'Questions about these Terms: aquabeastwrs.dev@gmail.com · +63 906 681 2820',
+    body: 'Questions about these Terms: contact the station owner at info@watermarket.ph · 0920-627-1104.',
   },
 ];
 
@@ -96,7 +96,7 @@ export const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: '7. Your choices',
     body:
-      'You may update your profile in the App, disable notifications on your device, or request account deletion by contacting us. You may decline location permission and still order using your written address.',
+      'You may update your profile in the App or disable notifications on your device. The station owner can view customer records for this store and handles requests to correct or delete them. Contact the owner at info@watermarket.ph · 0920-627-1104. You may decline location permission and still order using your written address.',
   },
   {
     heading: '8. Security',
@@ -110,6 +110,6 @@ export const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: '10. Contact & data requests',
     body:
-      'For privacy questions or to request correction/deletion of your data: aquabeastwrs.dev@gmail.com · +63 906 681 2820',
+      'For privacy questions, or to ask the station owner to correct or delete your data: info@watermarket.ph · 0920-627-1104.',
   },
 ];

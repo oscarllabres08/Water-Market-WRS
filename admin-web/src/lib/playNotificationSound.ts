@@ -1,4 +1,5 @@
 let audio: HTMLAudioElement | null = null;
+let lastPlayedAt = 0;
 
 function ensureAudio() {
   if (!audio) {
@@ -27,6 +28,9 @@ if (typeof window !== 'undefined') {
 }
 
 export function playNotificationSound() {
+  const now = Date.now();
+  if (now - lastPlayedAt < 900) return;
+  lastPlayedAt = now;
   try {
     const player = ensureAudio();
     player.currentTime = 0;

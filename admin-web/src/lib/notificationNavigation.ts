@@ -8,6 +8,10 @@ type NotifNavInput = {
 
 export function navigateFromAdminNotification(navigate: NavigateFunction, n: NotifNavInput) {
   const kind = String(n.kind ?? (n.data?.kind as string | undefined) ?? '');
+  if (kind === 'support_chat') {
+    navigate('/wrs-management/support');
+    return;
+  }
   if (kind === 'seller_registration_pending') {
     navigate('/wrs-management/staff');
     return;

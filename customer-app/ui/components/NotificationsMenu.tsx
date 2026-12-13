@@ -187,6 +187,10 @@ export function NotificationsMenu({ visible, onClose }: { visible: boolean; onCl
                       return;
                     }
                     onClose();
+                    if (n.kind === 'support_chat') {
+                      router.push('/(tabs)/profile/support');
+                      return;
+                    }
                     if (orderId) router.push(orderHrefFor(orderId));
                   }}
                   style={{

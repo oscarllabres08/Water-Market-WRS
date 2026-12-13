@@ -54,6 +54,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       .from('notifications')
       .select('*', { count: 'exact', head: true })
       .eq('recipient_id', user.id)
+      .neq('kind', 'support_chat')
       .is('read_at', null);
     if (!error && typeof count === 'number') {
       setUnreadCount(count);
@@ -64,6 +65,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       .from('notifications')
       .select('id')
       .eq('recipient_id', user.id)
+      .neq('kind', 'support_chat')
       .is('read_at', null)
       .limit(5000);
     if (fallbackErr) {
@@ -163,6 +165,10 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
               n.data && typeof n.data === 'object' && !Array.isArray(n.data) ? (n.data as Record<string, unknown>) : {};
             const orderId = (n.order_id as string | undefined) ?? (rowData.orderId as string | undefined);
             const kind = String(n.kind ?? rowData.kind ?? '');
+            if (kind === 'support_chat') {
+              void refresh();
+              return;
+            }
             const toastData = {
               orderId,
               kind,

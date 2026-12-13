@@ -5,6 +5,7 @@ import { CustomerNameAutocomplete } from '../components/CustomerNameAutocomplete
 import { BoxIcon, DropIcon, IceIcon } from '../components/UiIcons';
 import { money, publicWrsAssetUrl } from '../lib/format';
 import { recordContainerLend, resolveProfileUserIdForPosName } from '../lib/containerLend';
+import { recordContainerReturn } from '../lib/containerReturn';
 import { customerNameKey, loadPosCustomerNames, savePosWalkInCustomer, type PosCustomerOption } from '../lib/posCustomerNames';
 import { isLowStock, priceUnitWord, saleUnitOf, stockLabel, storedSaleUnit, tracksStock, type CatalogCategory, type SaleUnit } from '../lib/inventoryStock';
 import { awardPosSaleLoyalty } from '../lib/loyaltyProgram';
@@ -131,15 +132,32 @@ export function PosPage() {
   const addedNoteTimer = useRef<number | null>(null);
   const skipDraftSave = useRef(true);
   const cartRef = useRef<HTMLElement | null>(null);
-  const [cartVisible, setCartVisible] = useState(false);
+  const checkoutRef = useRef<HTMLDivElement | null>(null);
+  const [checkoutVisible, setCheckoutVisible] = useState(false);
 
   useEffect(() => {
-    const node = cartRef.current;
+    const node = checkoutRef.current;
     if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => setCartVisible(entry.isIntersecting), { threshold: 0.2 });
+    const root = node.closest('.admin-main');
+    const observer = new IntersectionObserver(([entry]) => setCheckoutVisible(entry.isIntersecting), {
+      root: root instanceof Element ? root : null,
+      threshold: 0.4,
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  function goToSaleSummary() {
+    const node = checkoutRef.current;
+    if (!node) return;
+    const root = node.closest('.admin-main');
+    if (root instanceof HTMLElement) {
+      const top = node.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 8;
+      root.scrollTo({ top, behavior: 'smooth' });
+      return;
+    }
+    node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   const loadProducts = useCallback(async () => {
     if (!businessId) {
@@ -347,12 +365,15 @@ export function PosPage() {
   async function addBorrowedContainer() {
     if (!businessId || borrowSaving) return;
     const displayName = customerName.trim().replace(/\s+/g, ' ');
-    const code = borrowCode.trim().replace(/\s+/g, ' ');
+    const codes = borrowCode
+      .split(/[,;]+/)
+      .map((part) => part.trim().replace(/\s+/g, ' '))
+      .filter(Boolean);
     if (!displayName) {
       setError('Enter the customer name before adding a borrowed container.');
       return;
     }
-    if (!code) {
+    if (codes.length < 1) {
       setError('Enter a container code or description.');
       return;
     }
@@ -360,26 +381,52 @@ export function PosPage() {
     setError(null);
     try {
       const saved = await savePosWalkInCustomer(businessId, displayName);
-      if (!saved.ok) {
-        setError(saved.message ?? 'Could not save this customer.');
-        return;
-      }
-      lastSavedCustomerKey.current = customerNameKey(displayName);
+      if (saved.ok) lastSavedCustomerKey.current = customerNameKey(displayName);
       const profileUserId = resolveProfileUserIdForPosName(displayName, customerNameOptions);
       const lendRes = await recordContainerLend(supabase, {
         customerName: displayName,
         profileUserId,
-        quantity: 1,
-        containerNumbers: code,
+        quantity: codes.length,
+        containerNumbers: codes.join(','),
       });
       if (!lendRes.ok) {
         setError(lendRes.message);
         return;
       }
-      setBorrowedAdded((prev) => [...prev, code]);
+      setBorrowedAdded((prev) => [...prev, ...codes]);
       setBorrowCode('');
-      setSuccess(`${code} recorded as borrowed for ${displayName}.`);
+      setSuccess(
+        `${codes.join(', ')} recorded as borrowed for ${displayName}.${saved.ok ? '' : ' The customer list was not updated.'}`
+      );
       await loadCustomerNames();
+    } finally {
+      setBorrowSaving(false);
+    }
+  }
+
+  async function removeBorrowedContainer(code: string, index: number) {
+    if (!businessId || borrowSaving) return;
+    const displayName = customerName.trim().replace(/\s+/g, ' ');
+    if (!displayName) {
+      setError('Enter the customer name before removing a borrowed container.');
+      return;
+    }
+    setBorrowSaving(true);
+    setError(null);
+    try {
+      const profileUserId = resolveProfileUserIdForPosName(displayName, customerNameOptions);
+      const result = await recordContainerReturn(supabase, {
+        customerId: profileUserId ?? `pos:${customerNameKey(displayName)}`,
+        customerName: displayName,
+        quantity: 1,
+        containerNumbers: code,
+      });
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setBorrowedAdded((prev) => prev.filter((_, itemIndex) => itemIndex !== index));
+      setSuccess(`${code} removed. It is no longer recorded as borrowed.`);
     } finally {
       setBorrowSaving(false);
     }
@@ -799,7 +846,18 @@ export function PosPage() {
                   {borrowedAdded.length > 0 ? (
                     <ul className="pos-borrow-added">
                       {borrowedAdded.map((code, index) => (
-                        <li key={`${code}-${index}`}>{code} recorded</li>
+                        <li key={`${code}-${index}`}>
+                          <span>{code} recorded</span>
+                          <button
+                            type="button"
+                            className="pos-icon-btn danger"
+                            aria-label={`Remove ${code}`}
+                            disabled={borrowSaving}
+                            onClick={() => void removeBorrowedContainer(code, index)}
+                          >
+                            <TrashIcon />
+                          </button>
+                        </li>
                       ))}
                     </ul>
                   ) : null}
@@ -811,7 +869,7 @@ export function PosPage() {
               )}
             </div>
 
-          <div className="pos-checkout-section">
+          <div id="pos-checkout" ref={checkoutRef} className="pos-checkout-section">
             <h3 className="pos-checkout-heading">Product summary</h3>
             <div className="pos-totals">
               <div className="pos-total-row">
@@ -904,13 +962,9 @@ export function PosPage() {
           </div>
         </aside>
       </div>
-      {cartCount > 0 && !cartVisible ? (
-        <button
-          type="button"
-          className="pos-view-order"
-          onClick={() => cartRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-        >
-          Go to order
+      {cartCount > 0 && !checkoutVisible ? (
+        <button type="button" className="pos-view-order" onClick={goToSaleSummary}>
+          Sale summary
           <span>
             {cartCount} {cartCount === 1 ? 'item' : 'items'} · {money(cartTotal)}
           </span>

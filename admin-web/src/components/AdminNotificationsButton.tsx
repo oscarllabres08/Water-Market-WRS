@@ -31,6 +31,7 @@ function kindLabel(kind: string) {
   if (kind === 'pending_order_reminder') return 'Reminder';
   if (kind === 'seller_registration_pending') return 'Staff';
   if (kind === 'laundry_booking') return 'Laundry';
+  if (kind === 'support_chat') return 'Chat';
   return 'Alert';
 }
 

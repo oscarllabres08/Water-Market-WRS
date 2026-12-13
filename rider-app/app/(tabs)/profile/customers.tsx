@@ -8,7 +8,6 @@ import { uniqueRealtimeChannelName } from '../../../lib/supabaseRealtime';
 import {
   containerLabelsForCustomer,
   joinContainerIds,
-  parseContainerIds,
   recordContainerReturn,
 } from '../../../lib/containerReturn';
 import { publicWrsAssetUrl } from '../../../lib/publicAssetUrl';
@@ -201,6 +200,46 @@ export default function ProfileCustomersListScreen() {
       });
     }
 
+    const { data: posBalances } = await supabase
+      .from('seller_pos_container_balance')
+      .select('customer_name_key,display_name,outstanding_count,identifier_notes')
+      .eq('seller_id', businessId)
+      .gt('outstanding_count', 0);
+
+    for (const b of (posBalances ?? []) as {
+      customer_name_key: string;
+      display_name: string | null;
+      outstanding_count: number;
+      identifier_notes: string | null;
+    }[]) {
+      const key = (b.customer_name_key ?? '').trim().toLowerCase();
+      if (!key) continue;
+      const count = Math.max(0, b.outstanding_count ?? 0);
+      if (count < 1) continue;
+      const display = (b.display_name ?? '').trim() || key;
+      let row = [...byId.values()].find((entry) => entry.name.trim().replace(/\s+/g, ' ').toLowerCase() === key);
+      if (!row) {
+        const id = `walkin-${encodeURIComponent(display)}`;
+        row = {
+          id,
+          name: display,
+          phone: '',
+          avatarPath: null,
+          orderCount: 0,
+          outstanding: 0,
+          identifierNotes: null,
+        };
+        byId.set(id, row);
+      }
+      const notes = (b.identifier_notes ?? '').trim();
+      const mergedNotes = [row.identifierNotes, notes].filter(Boolean).join('; ');
+      byId.set(row.id, {
+        ...row,
+        outstanding: row.outstanding + count,
+        identifierNotes: mergedNotes || null,
+      });
+    }
+
     const list = Array.from(byId.values()).filter((r) => {
       if (typeof r.id !== 'string' || r.id.length === 0) return false;
       if (hiddenIds.has(r.id)) return false;
@@ -325,12 +364,10 @@ function BorrowedCustomerCard({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const parsedIds = useMemo(() => parseContainerIds(item.identifierNotes), [item.identifierNotes]);
   const labels = useMemo(
     () => containerLabelsForCustomer(item.identifierNotes, item.outstanding),
     [item.identifierNotes, item.outstanding]
   );
-  const hasNumberedIds = parsedIds.length > 0;
 
   const avatarUri = publicWrsAssetUrl(item.avatarPath);
 
@@ -353,20 +390,33 @@ function BorrowedCustomerCard({
 
     setActionError(null);
 
-    let containerNumbers: string | null = null;
-    if (hasNumberedIds && labelsToReturn.length > 0) {
-      const real = labelsToReturn.filter((l) => !l.startsWith('#'));
-      if (real.length > 0) {
-        containerNumbers = joinContainerIds(real);
-      }
-    }
+    const real = labelsToReturn.filter((label) => !label.startsWith('#'));
+    const unlabeled = labelsToReturn.length - real.length;
 
     setBusy(true);
     try {
+      if (real.length > 0) {
+        const coded = await recordContainerReturn(supabase, {
+          customerId: item.id,
+          customerName: item.name,
+          quantity: real.length,
+          containerNumbers: joinContainerIds(real),
+        });
+        if (!coded.ok) {
+          setActionError(coded.message);
+          return;
+        }
+      }
+      if (unlabeled < 1) {
+        setSelected(new Set());
+        onChanged();
+        return;
+      }
       const result = await recordContainerReturn(supabase, {
         customerId: item.id,
-        quantity,
-        containerNumbers,
+        customerName: item.name,
+        quantity: unlabeled,
+        containerNumbers: null,
       });
 
       if (!result.ok) {
@@ -508,7 +558,7 @@ function BorrowedCustomerCard({
             }}
           >
             <Text weight="extrabold" style={{ color: theme.colors.primaryDark }}>
-              {busy ? 'Saving…' : 'Returned all'}
+              {busy ? 'Saving…' : 'Return all'}
             </Text>
           </Pressable>
         ) : (
@@ -518,7 +568,7 @@ function BorrowedCustomerCard({
             innerStyle={{ paddingVertical: 12, paddingHorizontal: 14 }}
           >
             <Text weight="extrabold" style={{ color: theme.colors.onPrimary }}>
-              {busy ? 'Saving…' : 'Returned all'}
+              {busy ? 'Saving…' : 'Return all'}
             </Text>
           </GradientPressable>
         )}

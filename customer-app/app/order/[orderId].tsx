@@ -9,6 +9,8 @@ import { Screen } from '../../ui/components/Screen';
 import { Card } from '../../ui/components/Card';
 import { Text } from '../../ui/components/Text';
 import { Skeleton } from '../../ui/components/Skeleton';
+import { Button } from '../../ui/components/Button';
+import { CancelOrderModal } from '../../ui/components/CancelOrderModal';
 import { theme } from '../../ui/theme';
 
 type OrderRow = {
@@ -19,6 +21,7 @@ type OrderRow = {
   delivery_address: string;
   contact_number: string;
   notes: string | null;
+  cancel_reason?: string | null;
   payment_method: string | null;
   payment_settled: boolean | null;
   payment_due_date: string | null;
@@ -70,6 +73,8 @@ export default function OrderDetailsScreen() {
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   useEffect(() => {
     if (!orderId) return;
@@ -84,7 +89,7 @@ export default function OrderDetailsScreen() {
       const { data: o, error: oErr } = await supabase
         .from('orders')
         .select(
-          'id,status,created_at,customer_name,delivery_address,contact_number,notes,payment_method,payment_settled,payment_due_date,credit_note'
+          'id,status,created_at,customer_name,delivery_address,contact_number,notes,cancel_reason,payment_method,payment_settled,payment_due_date,credit_note'
         )
         .eq('id', orderId)
         .single();
@@ -277,6 +282,31 @@ export default function OrderDetailsScreen() {
               </Text>
               <Text style={{ marginTop: 8 }}>{order.delivery_address}</Text>
 
+              {order.status === 'cancelled' && order.cancel_reason ? (
+                <View
+                  style={{
+                    marginTop: 12,
+                    borderWidth: 1,
+                    borderColor: 'rgba(229,72,77,0.25)',
+                    borderRadius: 14,
+                    backgroundColor: 'rgba(229,72,77,0.08)',
+                    padding: 12,
+                  }}
+                >
+                  <Text variant="muted">Cancellation reason</Text>
+                  <Text style={{ marginTop: 4 }}>{order.cancel_reason}</Text>
+                </View>
+              ) : null}
+
+              {order.status !== 'delivered' && order.status !== 'cancelled' ? (
+                <Button
+                  variant="ghost"
+                  title="Cancel order"
+                  onPress={() => setCancelOpen(true)}
+                  style={{ marginTop: 14 }}
+                />
+              ) : null}
+
               {order.notes ? (
                 <View
                   style={{
@@ -346,7 +376,30 @@ export default function OrderDetailsScreen() {
           </>
         )}
       </ScrollView>
+      <CancelOrderModal
+        visible={cancelOpen}
+        busy={cancelBusy}
+        onClose={() => { if (!cancelBusy) setCancelOpen(false); }}
+        onConfirm={(reason) => void confirmCancel(reason)}
+      />
     </Screen>
   );
+
+  async function confirmCancel(reason: string) {
+    if (!orderId) return;
+    setCancelBusy(true);
+    setErr(null);
+    const { error } = await supabase.rpc('cancel_customer_order', {
+      p_order_id: orderId,
+      p_reason: reason || null,
+    });
+    setCancelBusy(false);
+    if (error) {
+      setErr(error.message);
+      return;
+    }
+    setOrder((current) => (current ? { ...current, status: 'cancelled', cancel_reason: reason || null } : current));
+    setCancelOpen(false);
+  }
 }
 

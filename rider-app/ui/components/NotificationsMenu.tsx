@@ -54,6 +54,7 @@ export function NotificationsMenu({
       .from('notifications')
       .select('id,kind,title,body,created_at,read_at,data,order_id')
       .eq('recipient_id', user.id)
+      .neq('kind', 'support_chat')
       .order('created_at', { ascending: false })
       .limit(30);
     if (error) setErr(error.message);

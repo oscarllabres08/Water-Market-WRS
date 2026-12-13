@@ -19,6 +19,7 @@ import { SalesAnalyticsPage as SalesPage } from './pages/SalesAnalyticsPage';
 import { StaffPage } from './pages/StaffPage';
 import { StaffAccountPage } from './pages/StaffAccountPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SupportInboxPage } from './pages/SupportInboxPage';
 import { EwalletPage } from './pages/EwalletPage';
 import {
   LaundryBookingsPage,
@@ -197,6 +198,7 @@ export default function App() {
         <Route path="sales" element={<SalesPage />} />
         <Route path="analytics" element={<Navigate to="/wrs-management/sales" replace />} />
         <Route path="customers" element={<CustomersPage />} />
+        <Route path="support" element={<SupportInboxPage />} />
         <Route path="expenses" element={<ExpensesPage businessUnit="wrs" />} />
         <Route path="ewallet" element={<EwalletPage />} />
         <Route path="settings" element={<SettingsPage />} />

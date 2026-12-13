@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import {
   containerLabelsForCustomer,
   joinContainerIds,
-  parseContainerIds,
   recordContainerReturn,
 } from '../lib/containerReturn';
 import { CheckBoxIcon } from './UiIcons';
@@ -33,12 +32,10 @@ export function ContainerReturnPanel({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [modalOpen, setModalOpen] = useState(false);
 
-  const parsedIds = useMemo(() => parseContainerIds(identifierNotes), [identifierNotes]);
   const labels = useMemo(
     () => containerLabelsForCustomer(identifierNotes, outstanding),
     [identifierNotes, outstanding]
   );
-  const hasNumberedIds = parsedIds.length > 0;
 
   if (outstanding < 1) return <>—</>;
 
@@ -52,28 +49,37 @@ export function ContainerReturnPanel({
     });
   }
 
-  async function runReturn(quantity: number, labelsToReturn: string[]) {
-    if (busy || quantity < 1) return;
-
-    let containerNumbers: string | null = null;
-    if (hasNumberedIds && labelsToReturn.length > 0) {
-      const real = labelsToReturn.filter((l) => !l.startsWith('#'));
-      if (real.length > 0) containerNumbers = joinContainerIds(real);
-    }
+  async function runReturn(_quantity: number, labelsToReturn: string[]) {
+    if (busy || labelsToReturn.length < 1) return;
+    const real = labelsToReturn.filter((label) => !label.startsWith('#'));
+    const unlabeled = labelsToReturn.length - real.length;
 
     onBusyChange(true);
     onError('');
     try {
-      const result = await recordContainerReturn(supabase, {
-        customerId,
-        customerName,
-        quantity,
-        containerNumbers,
-      });
-
-      if (!result.ok) {
-        onError(result.message);
-        return;
+      if (real.length > 0) {
+        const result = await recordContainerReturn(supabase, {
+          customerId,
+          customerName,
+          quantity: real.length,
+          containerNumbers: joinContainerIds(real),
+        });
+        if (!result.ok) {
+          onError(result.message);
+          return;
+        }
+      }
+      if (unlabeled > 0) {
+        const result = await recordContainerReturn(supabase, {
+          customerId,
+          customerName,
+          quantity: unlabeled,
+          containerNumbers: null,
+        });
+        if (!result.ok) {
+          onError(result.message);
+          return;
+        }
       }
       setSelected(new Set());
       setModalOpen(false);

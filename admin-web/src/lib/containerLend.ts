@@ -22,8 +22,14 @@ function parseRpcPayload(raw: unknown): { ok?: boolean; message?: string } | nul
 
 function rpcHint(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes('could not find') || m.includes('pgrst202') || m.includes('404')) {
-    return ' Run supabase/migrations/0001_wrs_baseline.sql once in the Supabase SQL Editor.';
+  if (
+    m.includes('could not find') ||
+    m.includes('could not choose') ||
+    m.includes('schema cache') ||
+    m.includes('pgrst202') ||
+    m.includes('404')
+  ) {
+    return ' Run supabase/migrations/0024_container_lend_return.sql once in the Supabase SQL Editor, then try again.';
   }
   return '';
 }
@@ -67,10 +73,18 @@ export async function recordContainerLend(
       p_container_numbers: nums,
       p_pos_sale_id: posSaleId,
     });
-    if (error) return { ok: false, message: error.message + rpcHint(error.message) };
-    const res = parseRpcPayload(raw);
-    if (res?.ok === false) return { ok: false, message: res.message ?? 'Could not record borrowed containers.' };
-    return { ok: true };
+    const profileMessage = error
+      ? error.message + rpcHint(error.message)
+      : parseRpcPayload(raw)?.ok === false
+        ? parseRpcPayload(raw)?.message ?? 'Could not record borrowed containers.'
+        : null;
+    const missingProfile =
+      profileMessage != null &&
+      /could not find|schema cache|customer not found|pgrst202/i.test(profileMessage);
+    if (!missingProfile) {
+      if (profileMessage) return { ok: false, message: profileMessage };
+      return { ok: true };
+    }
   }
 
   const name = params.customerName.trim();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Linking, Modal, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -173,7 +173,6 @@ export default function OrderDetailsScreen() {
   const [containersLoading, setContainersLoading] = useState(false);
   const [containersBusy, setContainersBusy] = useState(false);
   const [recordBorrowEnabled, setRecordBorrowEnabled] = useState(false);
-  const [lendQty, setLendQty] = useState('');
   const [lendNumbers, setLendNumbers] = useState('');
   const [returnQty, setReturnQty] = useState('');
   const [proofOpen, setProofOpen] = useState(false);
@@ -183,28 +182,71 @@ export default function OrderDetailsScreen() {
     void markOrderViewed(businessId, orderId);
   }, [businessId, orderId]);
 
-  const refreshContainers = useCallback(async (customerId: string, sellerBizId: string) => {
+  const refreshContainers = useCallback(async (customerId: string | null, sellerBizId: string, customerName?: string | null) => {
     setContainersLoading(true);
     try {
-      const [{ data: bal, error: bErr }, { data: mov, error: mErr }] = await Promise.all([
-        supabase
-          .from('seller_customer_container_balance')
-          .select('outstanding_count,identifier_notes')
-          .eq('seller_id', sellerBizId)
-          .eq('customer_id', customerId)
-          .maybeSingle(),
-        supabase
-          .from('seller_container_movements')
-          .select('id,movement_type,quantity,container_numbers,created_at,order_id')
-          .eq('seller_id', sellerBizId)
-          .eq('customer_id', customerId)
-          .order('created_at', { ascending: false })
-          .limit(14),
-      ]);
-      if (bErr) throw bErr;
-      if (mErr) throw mErr;
-      setContainerBalance((bal as ContainerBalanceRow | null) ?? null);
-      setContainerMovements((mov ?? []) as ContainerMovementRow[]);
+      let outstanding = 0;
+      const noteParts: string[] = [];
+      const movements: ContainerMovementRow[] = [];
+      const nameKey = (customerName ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+      if (customerId) {
+        const [{ data: bal, error: bErr }, { data: mov, error: mErr }] = await Promise.all([
+          supabase
+            .from('seller_customer_container_balance')
+            .select('outstanding_count,identifier_notes')
+            .eq('seller_id', sellerBizId)
+            .eq('customer_id', customerId)
+            .maybeSingle(),
+          supabase
+            .from('seller_container_movements')
+            .select('id,movement_type,quantity,container_numbers,created_at,order_id')
+            .eq('seller_id', sellerBizId)
+            .eq('customer_id', customerId)
+            .order('created_at', { ascending: false })
+            .limit(14),
+        ]);
+        if (bErr) throw bErr;
+        if (mErr) throw mErr;
+        const row = bal as ContainerBalanceRow | null;
+        outstanding += Math.max(0, Number(row?.outstanding_count ?? 0));
+        if (row?.identifier_notes?.trim()) noteParts.push(row.identifier_notes.trim());
+        movements.push(...((mov ?? []) as ContainerMovementRow[]));
+      }
+
+      if (nameKey) {
+        const [{ data: bal, error: bErr }, { data: mov, error: mErr }] = await Promise.all([
+          supabase
+            .from('seller_pos_container_balance')
+            .select('outstanding_count,identifier_notes')
+            .eq('seller_id', sellerBizId)
+            .eq('customer_name_key', nameKey)
+            .maybeSingle(),
+          supabase
+            .from('seller_pos_container_movements')
+            .select('id,movement_type,quantity,container_numbers,created_at')
+            .eq('seller_id', sellerBizId)
+            .eq('customer_name_key', nameKey)
+            .order('created_at', { ascending: false })
+            .limit(14),
+        ]);
+        if (!bErr && !mErr) {
+          const row = bal as ContainerBalanceRow | null;
+          outstanding += Math.max(0, Number(row?.outstanding_count ?? 0));
+          if (row?.identifier_notes?.trim()) noteParts.push(row.identifier_notes.trim());
+          for (const item of (mov ?? []) as Omit<ContainerMovementRow, 'order_id'>[]) {
+            movements.push({ ...item, order_id: null });
+          }
+        }
+      }
+
+      movements.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      setContainerBalance(
+        outstanding > 0 || noteParts.length > 0
+          ? { outstanding_count: outstanding, identifier_notes: noteParts.join('; ') || null }
+          : null
+      );
+      setContainerMovements(movements.slice(0, 14));
     } catch {
       setContainerBalance(null);
       setContainerMovements([]);
@@ -247,8 +289,8 @@ export default function OrderDetailsScreen() {
     }
 
     const sid = businessId;
-    if (sid && ord.customer_id) {
-      void refreshContainers(ord.customer_id, sid);
+    if (sid) {
+      void refreshContainers(ord.customer_id || null, sid, ord.customer_name);
     } else {
       setContainerBalance(null);
       setContainerMovements([]);
@@ -356,32 +398,39 @@ export default function OrderDetailsScreen() {
   }
 
   async function submitContainerLend() {
-    if (!order || !businessId) return;
-    const qty = Number.parseInt(lendQty.replace(/\D/g, ''), 10);
-    if (!Number.isFinite(qty) || qty < 1) {
-      Alert.alert('Quantity', 'Enter how many containers the customer borrowed (at least 1).');
+    if (!order || !businessId || containersBusy) return;
+    const codes = lendNumbers
+      .split(/[,;]+/)
+      .map((part) => part.trim().replace(/\s+/g, ' '))
+      .filter(Boolean);
+    if (codes.length < 1) {
+      Alert.alert('Container', 'Enter a container code or description.');
       return;
     }
-    const numsTrim = lendNumbers.trim() || null;
+    const numsTrim = codes.join(', ');
     setContainersBusy(true);
     setError(null);
     try {
-      const { data: raw, error: err } = await supabase.rpc('seller_record_container_lend', {
-        p_order_id: order.id,
-        p_quantity: qty,
-        p_container_numbers: numsTrim,
-      });
+      const { data: raw, error: err } = order.customer_id
+        ? await supabase.rpc('seller_record_container_lend', {
+            p_order_id: order.id,
+            p_quantity: codes.length,
+            p_container_numbers: numsTrim,
+          })
+        : await supabase.rpc('seller_record_pos_container_lend', {
+            p_customer_name: order.customer_name,
+            p_quantity: codes.length,
+            p_container_numbers: numsTrim,
+            p_pos_sale_id: null,
+          });
       if (err) throw err;
       const res = raw as { ok?: boolean; message?: string };
       if (res && res.ok === false) {
         Alert.alert('Containers', res.message ?? 'Could not save.');
         return;
       }
-      setLendQty('');
       setLendNumbers('');
-      setRecordBorrowEnabled(false);
-      await refreshContainers(order.customer_id, businessId);
-      Alert.alert('Saved', `${qty} container(s) lent — recorded on this customer.`);
+      await refreshContainers(order.customer_id || null, businessId, order.customer_name);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Failed to record containers';
       setError(msg);
@@ -391,7 +440,7 @@ export default function OrderDetailsScreen() {
     }
   }
 
-  async function submitContainerReturn(explicitQty?: number) {
+  async function submitContainerReturn(explicitQty?: number, containerNumbers?: string | null) {
     if (!order || !businessId) return;
     const max = outstandingContainers;
     const qty =
@@ -413,11 +462,19 @@ export default function OrderDetailsScreen() {
     setContainersBusy(true);
     setError(null);
     try {
-      const { data: raw, error: err } = await supabase.rpc('seller_record_container_return', {
-        p_customer_id: order.customer_id,
-        p_quantity: qty,
-        p_order_id: order.id,
-      });
+      const removedCode = containerNumbers?.trim() || null;
+      const { data: raw, error: err } = order.customer_id
+        ? await supabase.rpc('seller_record_container_return', {
+            p_customer_id: order.customer_id,
+            p_quantity: qty,
+            p_order_id: order.id,
+            p_container_numbers: removedCode,
+          })
+        : await supabase.rpc('seller_record_pos_container_return', {
+            p_customer_name: order.customer_name,
+            p_quantity: qty,
+            p_container_numbers: removedCode,
+          });
       if (err) throw err;
       const res = raw as { ok?: boolean; message?: string };
       if (res && res.ok === false) {
@@ -425,7 +482,8 @@ export default function OrderDetailsScreen() {
         return;
       }
       setReturnQty('');
-      await refreshContainers(order.customer_id, businessId);
+      await refreshContainers(order.customer_id || null, businessId, order.customer_name);
+      if (removedCode) return;
       Alert.alert(
         qty >= max ? 'All returned' : 'Updated',
         qty >= max
@@ -535,10 +593,21 @@ export default function OrderDetailsScreen() {
   const showingRoad = roadLabel != null;
 
   const outstandingContainers = containerBalance?.outstanding_count ?? 0;
-  const lendsOnThisOrder = useMemo(
-    () => containerMovements.filter((m) => m.movement_type === 'lend' && m.order_id === order?.id),
-    [containerMovements, order?.id]
-  );
+  const recordedContainers = useMemo(() => {
+    const notes = containerBalance?.identifier_notes;
+    if (!notes?.trim()) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of notes.split(/[,;]+/)) {
+      const id = part.trim().replace(/\s+/g, ' ');
+      if (!id) continue;
+      const key = id.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(id);
+    }
+    return out;
+  }, [containerBalance?.identifier_notes]);
 
   async function callCustomer() {
     if (!order?.contact_number?.trim()) {
@@ -1173,19 +1242,7 @@ export default function OrderDetailsScreen() {
                           ? 'None on file — or all returned.'
                           : `${outstandingContainers} container(s) still borrowed`}
                       </Text>
-                      {containerBalance?.identifier_notes ? (
-                        <Text style={{ marginTop: 8, fontSize: 13 }}>
-                          Notes / IDs: {containerBalance.identifier_notes}
-                        </Text>
-                      ) : null}
                     </View>
-
-                    {lendsOnThisOrder.length > 0 ? (
-                      <Text variant="muted" style={{ marginTop: 10, fontSize: 12 }}>
-                        On this order you recorded{' '}
-                        {lendsOnThisOrder.reduce((s, m) => s + m.quantity, 0)} container(s) lent.
-                      </Text>
-                    ) : null}
 
                     {outstandingContainers > 0 ? (
                       <View style={{ marginTop: 14, gap: 10 }}>
@@ -1259,30 +1316,80 @@ export default function OrderDetailsScreen() {
                     </View>
 
                     {recordBorrowEnabled ? (
-                      <View style={{ marginTop: 12, gap: 12 }}>
-                        <TextField
-                          label="Containers borrowed — quantity"
-                          value={lendQty}
-                          onChangeText={(t) => setLendQty(t.replace(/\D/g, '').slice(0, 4))}
-                          keyboardType="number-pad"
-                          placeholder="e.g. 2"
-                          editable={!containersBusy}
-                        />
-                        <TextField
-                          label="Container numbers or labels (optional)"
-                          value={lendNumbers}
-                          onChangeText={setLendNumbers}
-                          placeholder="e.g. G-101, sticker blue"
-                          multiline
-                          style={{ alignItems: 'flex-start' }}
-                          inputStyle={{ minHeight: 72, textAlignVertical: 'top' as const }}
-                          editable={!containersBusy}
-                        />
-                        <Button
-                          title={containersBusy ? 'Saving…' : 'Save to customer record'}
-                          onPress={() => void submitContainerLend()}
-                          disabled={containersBusy}
-                        />
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <TextInput
+                            value={lendNumbers}
+                            onChangeText={setLendNumbers}
+                            placeholder="Container code or description"
+                            placeholderTextColor={theme.colors.subtle}
+                            editable={!containersBusy}
+                            onSubmitEditing={() => void submitContainerLend()}
+                            returnKeyType="done"
+                            style={{
+                              flex: 1,
+                              minHeight: 48,
+                              borderRadius: 14,
+                              borderWidth: 1,
+                              borderColor: theme.colors.border,
+                              backgroundColor: theme.colors.inputBg,
+                              paddingHorizontal: 14,
+                              fontSize: 15,
+                              color: theme.colors.text,
+                            }}
+                          />
+                          <View style={{ width: 84 }}>
+                            <Button
+                              title={containersBusy ? '…' : 'Add'}
+                              size="sm"
+                              onPress={() => void submitContainerLend()}
+                              disabled={containersBusy}
+                            />
+                          </View>
+                        </View>
+                        <Text variant="muted" style={{ fontSize: 12, lineHeight: 17 }}>
+                          Add records it right away. The field stays open so you can add more.
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {recordedContainers.length > 0 ? (
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        {recordedContainers.map((code) => (
+                          <View
+                            key={code}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 10,
+                              minHeight: 44,
+                              paddingVertical: 8,
+                              paddingLeft: 12,
+                              paddingRight: 6,
+                              borderRadius: 12,
+                              backgroundColor: 'rgba(0,114,240,0.06)',
+                              borderWidth: 1,
+                              borderColor: 'rgba(0,114,240,0.14)',
+                            }}
+                          >
+                            <Text style={{ flex: 1, fontSize: 14 }}>{code} recorded</Text>
+                            <Pressable
+                              accessibilityLabel={`Remove ${code}`}
+                              disabled={containersBusy}
+                              onPress={() => void submitContainerReturn(1, code)}
+                              hitSlop={8}
+                              style={{
+                                width: 36,
+                                height: 36,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                opacity: containersBusy ? 0.45 : 1,
+                              }}
+                            >
+                              <Ionicons name="trash-outline" size={18} color={theme.colors.danger} />
+                            </Pressable>
+                          </View>
+                        ))}
                       </View>
                     ) : null}
 

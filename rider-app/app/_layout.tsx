@@ -159,6 +159,7 @@ function AuthGate() {
       const data = response.notification.request.content.data as
         | { orderId?: string; kind?: string; pendingUserId?: string }
         | undefined;
+      if (data?.kind === 'support_chat') return;
       if (data?.kind === 'seller_registration_pending') {
         router.push('/(tabs)/notifications');
         return;
@@ -261,6 +262,7 @@ function AuthGate() {
               const data = (toast.data ?? {}) as { orderId?: string; kind?: string; pendingUserId?: string };
               dismissToast();
               if (!canEnterApp) return;
+              if (data?.kind === 'support_chat') return;
               if (data?.kind === 'seller_registration_pending') {
                 router.push('/(tabs)/notifications');
                 return;

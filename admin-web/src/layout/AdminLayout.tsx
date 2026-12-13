@@ -5,7 +5,9 @@ import { useAuth } from '../auth/AuthProvider';
 import { AdminNotificationsButton } from '../components/AdminNotificationsButton';
 import { PendingOrderReminderBanner } from '../components/PendingOrderReminderBanner';
 import { usePendingOrderReminder } from '../hooks/usePendingOrderReminder';
+import { playNotificationSound } from '../lib/playNotificationSound';
 import { supabase } from '../lib/supabase';
+import { useNotifications } from '../notifications/NotificationsProvider';
 import { StorePresence } from '../lib/storePresence';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -20,6 +22,7 @@ type NavIconId =
   | 'sales'
   | 'loyalty'
   | 'customers'
+  | 'chat'
   | 'riders'
   | 'expenses'
   | 'staff'
@@ -114,6 +117,12 @@ function NavIcon({ id }: { id: NavIconId }) {
           <path d="M5 19c.8-3.2 3.4-5 7-5s6.2 1.8 7 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       );
+    case 'chat':
+      return (
+        <svg {...common}>
+          <path d="M5 16.2V7.6A2.6 2.6 0 0 1 7.6 5h8.8A2.6 2.6 0 0 1 19 7.6v4.6a2.6 2.6 0 0 1-2.6 2.6H9.2L5 18v-1.8z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+        </svg>
+      );
     case 'expenses':
       return (
         <svg {...common}>
@@ -173,6 +182,7 @@ const NAV = [
   { to: '/wrs-management/delivery', label: 'Delivery Management', icon: 'delivery' as const },
   { to: '/wrs-management/inventory', label: 'Inventory', icon: 'inventory' as const },
   { to: '/wrs-management/customers', label: 'Customers', icon: 'customers' as const },
+  { to: '/wrs-management/support', label: 'Chat support', icon: 'chat' as const },
   { to: '/wrs-management/staff', label: 'Riders', icon: 'riders' as const, ownerOnly: true },
   { to: '/wrs-management/staff-accounts', label: 'Staff Acc Management', icon: 'staff' as const, ownerOnly: true },
   { to: '/wrs-management/sales', label: 'Sales report and analytics', icon: 'sales' as const },
@@ -191,6 +201,7 @@ const PAGE_TITLES: { match: (path: string) => boolean; label: string }[] = [
   { match: (p) => p.startsWith('/wrs-management/sales'), label: 'Sales report and analytics' },
   { match: (p) => p.startsWith('/wrs-management/loyalty'), label: 'Loyalty Points' },
   { match: (p) => p.startsWith('/wrs-management/customers'), label: 'Customers' },
+  { match: (p) => p.startsWith('/wrs-management/support'), label: 'Chat support' },
   { match: (p) => p.startsWith('/wrs-management/expenses'), label: 'Expenses' },
   { match: (p) => p.startsWith('/wrs-management/staff-accounts'), label: 'Staff Acc Management' },
   { match: (p) => p.startsWith('/wrs-management/staff'), label: 'Riders' },
@@ -209,12 +220,14 @@ function readStoreOpen() {
 
 export function AdminLayout() {
   const { user, profile, businessId, signOut, isStoreOwner } = useAuth();
+  const { notificationsEnabled, soundEnabled } = useNotifications();
   const { darkMode, toggleDarkMode } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [pendingWater, setPendingWater] = useState(0);
   const [pendingIce, setPendingIce] = useState(0);
   const [pendingStaff, setPendingStaff] = useState(0);
+  const [supportUnread, setSupportUnread] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(location.pathname.startsWith('/settings'));
   const [storeOpen, setStoreOpen] = useState(readStoreOpen);
@@ -229,7 +242,8 @@ export function AdminLayout() {
     location.pathname === '/wrs-management/ice-orders' ||
     location.pathname === '/wrs-management/delivery' ||
     location.pathname === '/wrs-management/containers' ||
-    location.pathname.startsWith('/wrs-management/settings');
+    location.pathname.startsWith('/wrs-management/settings') ||
+    location.pathname.startsWith('/wrs-management/support');
 
   const settingsSection = new URLSearchParams(location.search).get('section');
   const pageLabel = PAGE_TITLES.find((item) => item.match(location.pathname))?.label ?? 'Workspace';
@@ -291,6 +305,35 @@ export function AdminLayout() {
     }
     if (!staffRes.error) setPendingStaff(staffRes.count ?? 0);
   }, [businessId]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let alive = true;
+    async function loadSupportUnread() {
+      const { count, error } = await supabase
+        .from('support_threads')
+        .select('id', { count: 'exact', head: true })
+        .gt('admin_unread', 0);
+      if (!alive || error) return;
+      setSupportUnread(count ?? 0);
+    }
+    void loadSupportUnread();
+    const channel = supabase
+      .channel(`admin-support-unread-${user.id}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_threads' }, () => void loadSupportUnread())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' }, (payload) => {
+        void loadSupportUnread();
+        const sender = String((payload.new as { sender?: string } | null)?.sender ?? '');
+        if (sender === 'customer' && notificationsEnabled && soundEnabled) playNotificationSound();
+      })
+      .subscribe();
+    const timer = window.setInterval(() => void loadSupportUnread(), 15000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [notificationsEnabled, soundEnabled, user?.id]);
 
   useEffect(() => {
     void loadPending();
@@ -428,6 +471,7 @@ export function AdminLayout() {
                     </span>
                   ) : null}
                   {item.to === '/wrs-management/delivery' && pendingWater > 0 ? <span className="admin-badge">{pendingWater}</span> : null}
+                  {item.to === '/wrs-management/support' && supportUnread > 0 ? <span className="admin-badge">{supportUnread}</span> : null}
                   {item.to === '/wrs-management/staff-accounts' && pendingStaff > 0 ? <span className="admin-badge">{pendingStaff}</span> : null}
                 </NavLink>
               ))}

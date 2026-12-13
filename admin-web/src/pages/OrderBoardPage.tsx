@@ -152,6 +152,9 @@ export function OrderBoardPage({ mode }: { mode: 'water' | 'ice' | 'delivery' })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<Status | 'all'>(mode === 'delivery' ? 'on_the_way' : 'all');
+  const [cancelTarget, setCancelTarget] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
   const [storeOrigin, setStoreOrigin] = useState(STATION_ORIGIN);
 
   const load = useCallback(async () => {
@@ -237,6 +240,35 @@ export function OrderBoardPage({ mode }: { mode: 'water' | 'ice' | 'delivery' })
       return true;
     });
   }, [mode, rows, statusFilter]);
+
+  function requestStatus(id: string, status: Status) {
+    if (status === 'cancelled') {
+      setCancelReason('');
+      setCancelTarget(id);
+      return;
+    }
+    void updateStatus(id, status);
+  }
+
+  async function confirmCancel() {
+    if (!cancelTarget) return;
+    const reason = cancelReason.trim();
+    setCancelBusy(true);
+    setError(null);
+    const { error: err } = await supabase
+      .from('orders')
+      .update({ status: 'cancelled', cancel_reason: reason || null })
+      .eq('id', cancelTarget);
+    setCancelBusy(false);
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    const id = cancelTarget;
+    setRows((current) => current.map((entry) => (entry.id === id ? { ...entry, status: 'cancelled' } : entry)));
+    setCancelTarget(null);
+    setCancelReason('');
+  }
 
   async function updateStatus(id: string, status: Status) {
     const row = rows.find((entry) => entry.id === id);
@@ -349,7 +381,7 @@ export function OrderBoardPage({ mode }: { mode: 'water' | 'ice' | 'delivery' })
                           <StatusMenu
                             value={order.status}
                             customerName={order.customer_name}
-                            onChange={(status) => void updateStatus(order.id, status)}
+                            onChange={(status) => requestStatus(order.id, status)}
                           />
                         </div>
                       </td>
@@ -361,6 +393,39 @@ export function OrderBoardPage({ mode }: { mode: 'water' | 'ice' | 'delivery' })
           </div>
         ) : null}
       </div>
+      {cancelTarget ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (!cancelBusy) setCancelTarget(null);
+          }}
+        >
+          <div className="modal-card confirm-modal" role="dialog" aria-labelledby="cancel-order-title" onClick={(event) => event.stopPropagation()}>
+            <h2 id="cancel-order-title">Cancel this order?</h2>
+            <p className="muted-block">The customer gets a notification. Add a reason if you want them to know why, for example no rider is available.</p>
+            <label className="field" htmlFor="cancel-reason">
+              Reason (optional)
+              <textarea
+                id="cancel-reason"
+                rows={3}
+                value={cancelReason}
+                placeholder="No rider available for delivery"
+                onChange={(event) => setCancelReason(event.target.value)}
+                disabled={cancelBusy}
+              />
+            </label>
+            <div className="confirm-modal-actions">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={cancelBusy} onClick={() => setCancelTarget(null)}>
+                Keep order
+              </button>
+              <button type="button" className="btn btn-danger btn-sm" disabled={cancelBusy} onClick={() => void confirmCancel()}>
+                {cancelBusy ? 'Cancelling…' : 'Cancel order'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -192,11 +192,22 @@ export function SettingsPage() {
       const latitude = position.coords.latitude;
       const longitude = position.coords.longitude;
       const address = await lookupStreetAddress(latitude, longitude);
-      const { error } = await supabase
-        .from('profiles')
-        .update({ latitude, longitude, store_address: address })
-        .eq('user_id', businessId);
-      if (error) throw error;
+      const { data: saved, error } = await supabase.rpc('seller_save_store_location', {
+        p_latitude: latitude,
+        p_longitude: longitude,
+        p_address: address,
+      });
+      if (error) {
+        throw new Error(
+          /seller_save_store_location|schema cache|does not exist/i.test(error.message)
+            ? 'Location save is not ready yet. Run supabase/migrations/0030_public_store_location.sql in the Supabase SQL Editor, then try again.'
+            : error.message
+        );
+      }
+      const result = saved as { ok?: boolean; message?: string } | null;
+      if (result && result.ok === false) {
+        throw new Error(result.message ?? 'The store location was not saved.');
+      }
       setStoreLatitude(latitude);
       setStoreLongitude(longitude);
       setStoreAddress(address);

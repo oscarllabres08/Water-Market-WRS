@@ -16,6 +16,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="account-settings" options={profileSubpageScreenOptions('Account settings')} />
       <Stack.Screen name="notifications" options={profileSubpageScreenOptions('Notifications')} />
       <Stack.Screen name="help" options={profileSubpageScreenOptions('Help Center')} />
+      <Stack.Screen name="support" options={profileSubpageScreenOptions('Chat support')} />
       <Stack.Screen name="loyalty" options={{ headerShown: false }} />
     </Stack>
   );
