@@ -2,14 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
+  Dimensions,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
   TextInput,
   View,
+  type KeyboardEvent,
 } from 'react-native';
+import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { supabase } from '../../../lib/supabase';
 import { uniqueRealtimeChannelName } from '../../../lib/supabaseRealtime';
@@ -35,8 +39,16 @@ function clock(iso: string) {
   }
 }
 
+function keyboardOverlap(event: KeyboardEvent) {
+  const height = Dimensions.get('window').height;
+  return Math.max(0, height - event.endCoordinates.screenY);
+}
+
 export default function SupportChatScreen() {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [keyboardLift, setKeyboardLift] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [faqs, setFaqs] = useState<Faq[]>([]);
@@ -114,7 +126,18 @@ export default function SupportChatScreen() {
 
   useEffect(() => {
     scroller.current?.scrollToEnd({ animated: true });
-  }, [messages.length]);
+  }, [messages.length, keyboardLift]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, (event) => setKeyboardLift(keyboardOverlap(event)));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardLift(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   function confirmDelete() {
     if (!threadId || sending) return;
@@ -172,12 +195,28 @@ export default function SupportChatScreen() {
     setSending(false);
   }
 
+  const bottomPad = keyboardLift > 0 ? 8 : Math.max(insets.bottom, 12);
+
   return (
     <Screen style={{ padding: 0 }} safeAreaEdges={['left', 'right']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={88}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              accessibilityLabel="Conversation menu"
+              hitSlop={10}
+              onPress={() => setMenuOpen((open) => !open)}
+              style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+            >
+              <Ionicons name="ellipsis-vertical" size={20} color={theme.colors.primaryDark} />
+            </Pressable>
+          ),
+        }}
+      />
+      <View style={{ flex: 1, marginBottom: keyboardLift }}>
         <ScrollView
           ref={scroller}
-          contentContainerStyle={{ padding: 12, paddingBottom: 8, gap: 6 }}
+          contentContainerStyle={{ padding: 12, paddingBottom: 8, gap: 6, flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
         >
@@ -186,13 +225,7 @@ export default function SupportChatScreen() {
               <Text variant="h2">Chat with the station</Text>
               <Text variant="muted">Ask about an order, a delivery, or anything else. Replies appear here.</Text>
             </View>
-          ) : (
-            <Pressable onPress={confirmDelete} disabled={sending} style={{ alignSelf: 'flex-end', paddingVertical: 2 }}>
-              <Text weight="bold" style={{ color: theme.colors.danger, fontSize: 13 }}>
-                Delete conversation
-              </Text>
-            </Pressable>
-          )}
+          ) : null}
 
           {messages.length === 0 && faqs.length > 0 ? (
             <View style={{ gap: 8 }}>
@@ -242,7 +275,7 @@ export default function SupportChatScreen() {
           ) : null}
         </ScrollView>
 
-        <View style={composer}>
+        <View style={[composer, { paddingBottom: bottomPad }]}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -251,6 +284,7 @@ export default function SupportChatScreen() {
             multiline
             maxLength={2000}
             style={input}
+            onFocus={() => scroller.current?.scrollToEnd({ animated: true })}
           />
           <Pressable
             accessibilityLabel="Send message"
@@ -261,7 +295,27 @@ export default function SupportChatScreen() {
             {sending ? <ActivityIndicator color="#fff" /> : <Ionicons name="send" size={18} color="#fff" />}
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+        {menuOpen ? (
+          <View style={menuLayer}>
+            <Pressable style={{ flex: 1 }} onPress={() => setMenuOpen(false)} />
+            <View style={menuCard}>
+              <Pressable
+                disabled={!threadId || sending}
+                onPress={() => {
+                  setMenuOpen(false);
+                  confirmDelete();
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: threadId ? 1 : 0.4 }}
+              >
+                <Ionicons name="trash-outline" size={18} color={theme.colors.danger} />
+                <Text weight="bold" style={{ color: theme.colors.danger }}>
+                  Delete conversation
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </View>
     </Screen>
   );
 }
@@ -337,4 +391,25 @@ const sendBtn = {
   backgroundColor: theme.colors.primary,
   alignItems: 'center' as const,
   justifyContent: 'center' as const,
+};
+
+const menuLayer = {
+  position: 'absolute' as const,
+  top: 0,
+  right: 0,
+  left: 0,
+  bottom: 0,
+};
+
+const menuCard = {
+  position: 'absolute' as const,
+  top: 6,
+  right: 10,
+  paddingVertical: 12,
+  paddingHorizontal: 14,
+  borderRadius: 14,
+  backgroundColor: theme.colors.card,
+  borderWidth: 1,
+  borderColor: theme.colors.border,
+  ...theme.shadow.card,
 };
